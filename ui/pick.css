@@ -1,0 +1,16 @@
+/* Lista wyboru: ciemna karta na szybie, wybrana pozycja ma piksel maskotki. */
+pick-list { display: inline-flex; min-width: 0; }
+pick-list > button { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 4px 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; color: var(--soft); cursor: pointer; transition: background-color .15s var(--ease), color .15s var(--ease); }
+pick-list > button:hover, pick-list > button[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+pick-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+pick-list svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#pick-menu { position: fixed; z-index: 10; min-width: 128px; max-width: calc(100vw - 16px); padding: 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: #232325; box-shadow: 0 8px 24px rgb(0 0 0 / .4); font-size: 13px; line-height: 20px; color: var(--soft); scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; animation: pick .16s var(--ease); }
+#pick-menu [role="option"] { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 8px; border-radius: 10px; cursor: pointer; }
+#pick-menu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pick-menu i { flex: none; width: 8px; height: 8px; }
+#pick-menu [aria-selected="true"] { color: var(--text); }
+#pick-menu [aria-selected="true"] i { background: #d97757; }
+#pick-menu [data-at] { background: rgb(237 237 237 / .1); color: var(--text); }
+@keyframes pick { from { opacity: 0; transform: translateY(4px); } }
+#pick-menu[data-side="down"] { animation-name: pick-down; }
+@keyframes pick-down { from { opacity: 0; transform: translateY(-4px); } }

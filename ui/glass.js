@@ -1,0 +1,443 @@
+const api = window.zwierzak;
+const $ = (id) => document.getElementById(id);
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const icon = (d) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+};
+const ICONS = { completed: 'M5 12l5 5L19 7', in_progress: 'M9 6l6 6-6 6', pending: 'M12 12h.01', open: 'M8 16L17 7M9 7h8v8', hide: 'M7 7l10 10M17 7L7 17' };
+
+// Ustawienia trzyma program, żeby launcher i szyba pokazywały to samo.
+const KEYS = ['who', 'voice', 'device', 'model', 'target'];
+let settings;
+function showSettings(next) {
+  settings = next;
+  for (const key of ['who', 'model', 'target']) $(key).value = settings[key];
+  options.fillVoices($('voice'), settings.voice);
+  $('model').hidden = settings.who !== 'pet';
+  $('target').hidden = settings.who !== 'app';
+}
+const fillDevices = () => options.fillDevices($('device'), settings.device);
+for (const key of KEYS) $(key).onchange = (e) => {
+  settings[key] = e.target.value;
+  api.set(key, e.target.value);
+  document.activeElement?.blur();
+};
+// Szyba bywa niższa niż lista, więc na ten czas rośnie.
+document.addEventListener('pick-open', ({ detail: { height, button } }) => {
+  const need = height + 16 + innerHeight - button.top;
+  if (need > innerHeight && height + 16 > innerHeight - button.bottom) $('pane').style.minHeight = `${Math.ceil(need)}px`;
+});
+document.addEventListener('pick-close', () => { $('pane').style.minHeight = ''; });
+speechSynthesis.onvoiceschanged = () => settings && options.fillVoices($('voice'), settings.voice);
+
+$('gear').onclick = () => {
+  const open = $('settings').hidden;
+  $('settings').hidden = !open;
+  $('gear').setAttribute('aria-expanded', String(open));
+  if (open) fillDevices();
+};
+
+// Sesje i checklisty
+let sessions = [];
+let opened = null;
+// Nic, 'write' albo 'list'. Nad małym menu otwiera się tylko to, co ktoś wybrał.
+let view = null;
+const important = () => sessions.filter((s) => s.state === 'waiting' || s.state === 'done');
+function show(next) {
+  view = next;
+  render();
+}
+function render() {
+  const { dataset } = document.body;
+  const full = dataset.mode === 'full';
+  dataset.view = view ?? '';
+  for (const id of ['write', 'list']) $(id).setAttribute('aria-pressed', String(view === id));
+  const folded = !view && !settings.peek;
+  document.body.toggleAttribute('data-folded', folded);
+  $('fold').title = view ? 'Zwiń' : folded ? 'Pokazuj powiadomienia' : 'Ukryj powiadomienia';
+  $('fold').setAttribute('aria-label', $('fold').title);
+  renderSessions();
+  document.body.toggleAttribute('data-wide', !full || Boolean(view) || $('sessions').childElementCount > 0);
+  report();
+}
+function stateText({ state, reason }) {
+  if (state === 'working') return 'Pracuje';
+  if (state === 'done') return 'Gotowe';
+  if (state === 'waiting') return reason === 'permission prompt' ? 'Czeka na zgodę' : 'Czeka na odpowiedź';
+  return 'Bezczynna';
+}
+function steps(list) {
+  const box = el('div', 'steps');
+  if (!list.length) {
+    box.append(el('p', 'none', 'Ta sesja nie ma listy kroków'));
+    return box;
+  }
+  const head = el('div', 'progress');
+  const pixels = el('div', 'pixels');
+  pixels.setAttribute('aria-hidden', 'true');
+  pixels.append(...list.map((i) => el('i', i.status)));
+  head.append(pixels, el('span', 'count', `${list.filter((i) => i.status === 'completed').length} z ${list.length}`));
+  const ol = el('ol');
+  for (const i of list) {
+    const li = el('li', i.status);
+    li.append(icon(ICONS[i.status]), el('span', '', i.text));
+    ol.append(li);
+  }
+  box.append(head, ol);
+  return box;
+}
+function iconButton(label, d, onclick) {
+  const b = el('button', 'icon');
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(icon(d));
+  b.onclick = onclick;
+  return b;
+}
+function renderSessions() {
+  const full = document.body.dataset.mode === 'full' && view === 'list';
+  const quiet = document.body.dataset.mode === 'full' && (view === 'write' || !settings.peek);
+  const shown = full ? sessions : quiet ? [] : important();
+  const current = opened === null ? shown.find((s) => s.steps?.length)?.id : opened;
+  const scroll = document.querySelector('.steps ol')?.scrollTop ?? 0;
+  $('sessions').replaceChildren(...shown.map((s) => {
+    const box = el('div', `session ${s.state}`);
+    const row = el('div', 'row');
+    const name = el('button', 'name');
+    const expanded = full && s.id === current;
+    name.append(el('span', 'title', s.title), el('span', 'state', stateText(s)));
+    if (full) name.setAttribute('aria-expanded', String(expanded));
+    name.onclick = () => {
+      if (!full) { api.openSession(s.id); return; }
+      opened = expanded ? '' : s.id;
+      renderSessions();
+    };
+    row.append(name);
+    if (s.state === 'done') row.append(iconButton('Ukryj', ICONS.hide, () => api.dismiss(s.id)));
+    row.append(iconButton('Otwórz w Claude', ICONS.open, () => api.openSession(s.id)));
+    box.append(row);
+    if (expanded) box.append(steps(s.steps ?? []));
+    return box;
+  }));
+  if (full && !shown.length) $('sessions').append(el('p', 'none', 'Żadna sesja teraz nie działa'));
+  const ol = document.querySelector('.steps ol');
+  if (ol) ol.scrollTop = scroll;
+}
+api.onSessions((next) => { sessions = next; render(); });
+api.onPlace(({ shift, below }) => {
+  $('bar').style.setProperty('--shift', `${shift}px`);
+  document.body.toggleAttribute('data-below', below);
+});
+api.onMode((mode) => {
+  const before = document.body.dataset.mode;
+  document.body.dataset.mode = mode;
+  if (mode === 'hidden') {
+    opened = null;
+    if (!$('text').value.trim() && !shots.length && !busy) view = null;
+    pick.open?.close();
+    return;
+  }
+  document.body.toggleAttribute('data-fresh', before === 'hidden');
+  render();
+});
+$('write').onclick = () => {
+  show(view === 'write' ? null : 'write');
+  if (view) $('text').focus();
+};
+$('list').onclick = () => show(view === 'list' ? null : 'list');
+$('fold').onclick = () => {
+  if (view) show(null);
+  else api.set('peek', !settings.peek);
+};
+
+// Szyba nie znika, dopóki ktoś z niej korzysta.
+let busy = false;
+let keepUntil = 0;
+let lastPin = false;
+function pin() {
+  const typing = pick.open || (document.hasFocus() && document.activeElement?.closest('#text, pick-list'));
+  const on = Boolean(typing) || busy || picking || shots.length > 0 || Boolean($('text').value.trim()) || Date.now() < keepUntil;
+  if (on === lastPin) return;
+  lastPin = on;
+  api.pin(on);
+}
+setInterval(pin, 150);
+// Mierzy od razu, bo ukryte okno nie dostaje klatek, a program pokazuje je dopiero po pomiarze.
+function report() {
+  if (document.body.dataset.mode !== 'hidden') {
+    const { width, height } = $('pane').getBoundingClientRect();
+    api.size(Math.ceil(width), Math.ceil(height));
+  }
+}
+new ResizeObserver(report).observe($('pane'));
+
+// Rozmowa
+const NOTES = { empty: 'Najpierw coś napisz', long: 'Za długie, skróć tekst', one: 'Czat: jedno zdjęcie', copied: 'Zdjęcie wklej: Ctrl+V' };
+const ERRORS = {
+  login: 'Zwierzak nie jest jeszcze zalogowany do Claude. Zaloguj się raz w przeglądarce i zapytaj ponownie',
+  missing: 'Nie widzę programu Claude Code na tym komputerze. Otwórz aplikację Claude i spróbuj ponownie',
+  failed: 'Claude nie odpowiedział. Spróbuj ponownie albo wybierz inny model',
+};
+const note = (text = '') => { $('note').textContent = text; };
+function phase(name) {
+  busy = name !== 'idle';
+  if (!busy) keepUntil = Date.now() + 6000;
+  $('stop').hidden = !['thinking', 'speaking'].includes(name);
+  $('mic').setAttribute('aria-pressed', String(name === 'listening'));
+  api.voice(name);
+}
+function speak(text) {
+  const voice = options.voice(settings.voice)?.voice;
+  if (!voice || !text) { phase('idle'); return; }
+  const said = new SpeechSynthesisUtterance(text);
+  said.voice = voice;
+  said.lang = voice.lang;
+  said.onend = () => phase('idle');
+  said.onerror = () => phase('idle');
+  phase('speaking');
+  speechSynthesis.speak(said);
+}
+function hush() {
+  speechSynthesis.cancel();
+  api.chatStop();
+}
+let streaming = '';
+let last = { text: '', shots: [] };
+async function submit(text) {
+  note();
+  if (!text.trim() && !shots.length) { note(NOTES.empty); return; }
+  const images = await Promise.all(shots.map((s) => s.blob.arrayBuffer()));
+  if (settings.who === 'app') {
+    const error = await api.ask(settings.target, text, images);
+    if (error) note(NOTES[error]);
+    if (error && error !== 'copied') return;
+    $('text').value = '';
+    setShots([]);
+    keepUntil = Date.now() + 6000;
+    return;
+  }
+  hush();
+  streaming = '';
+  $('talk').hidden = false;
+  $('login').hidden = true;
+  last = { text, shots };
+  $('asked').textContent = text || 'Zdjęcie';
+  $('answer').textContent = 'Myśli';
+  $('answer').className = 'wait';
+  $('text').value = '';
+  setShots([]);
+  phase('thinking');
+  api.chat(text.trim(), settings.model, images);
+}
+api.onChat(({ type, text, code }) => {
+  if (type === 'delta') {
+    streaming += text;
+    $('answer').className = '';
+    $('answer').textContent = streaming;
+    $('answer').scrollTop = $('answer').scrollHeight;
+    return;
+  }
+  if (type === 'done') {
+    $('answer').className = '';
+    $('answer').textContent = text;
+    speak(text);
+    return;
+  }
+  $('answer').className = 'wait';
+  $('answer').textContent = ERRORS[code] ?? ERRORS.failed;
+  $('login').hidden = code !== 'login';
+  $('text').value = last.text;
+  setShots(last.shots);
+  phase('idle');
+});
+$('ask').onsubmit = (e) => { e.preventDefault(); submit($('text').value); };
+$('text').oninput = () => note();
+$('text').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); }
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  recording?.cancel();
+  document.activeElement?.blur();
+  $('text').value = '';
+  setShots([]);
+  show(null);
+  keepUntil = 0;
+});
+$('stop').onclick = () => { hush(); if (!streaming) $('answer').textContent = 'Przerwano'; phase('idle'); };
+$('again').onclick = () => { hush(); api.chatReset(); $('talk').hidden = true; phase('idle'); $('text').focus(); };
+$('login').onclick = () => api.login();
+api.onWrite(() => { show('write'); $('text').focus(); });
+
+// Zdjęcia: z pliku, ze schowka albo przeciągnięte na szybę. Zmniejszane tutaj, bo większych Claude i tak nie widzi.
+const MAX_SHOTS = 5;
+const MAX_SIDE = 1568;
+let shots = [];
+let picking = false;
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
+}
+function setShots(next) {
+  shots = next;
+  for (const img of document.querySelectorAll('.shot img')) URL.revokeObjectURL(img.src);
+  $('shots').replaceChildren(...shots.map((s, i) => {
+    const box = el('div', 'shot');
+    const img = el('img');
+    img.src = URL.createObjectURL(s.blob);
+    img.alt = s.name;
+    const remove = el('button');
+    remove.type = 'button';
+    remove.title = 'Usuń zdjęcie';
+    remove.setAttribute('aria-label', `Usuń zdjęcie ${i + 1}`);
+    remove.append(icon(ICONS.hide));
+    remove.onclick = () => setShots(shots.filter((x) => x !== s));
+    box.append(img, remove);
+    return box;
+  }));
+}
+async function addShots(files) {
+  const images = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!images.length) { if (files.length) note('To nie jest zdjęcie'); return; }
+  show('write');
+  note();
+  for (const file of images) {
+    if (shots.length >= MAX_SHOTS) { note(`Najwyżej ${MAX_SHOTS} zdjęć`); break; }
+    try {
+      setShots([...shots, { name: file.name, blob: await shrink(file) }]);
+    } catch {
+      note('Tego zdjęcia nie da się otworzyć');
+    }
+  }
+}
+$('photo').onclick = () => { picking = true; $('files').click(); };
+$('files').onchange = async () => {
+  await addShots($('files').files);
+  $('files').value = '';
+  picking = false;
+};
+$('files').addEventListener('cancel', () => { picking = false; keepUntil = Date.now() + 2000; });
+document.addEventListener('paste', (e) => {
+  if (!e.clipboardData.files.length) return;
+  e.preventDefault();
+  addShots(e.clipboardData.files);
+});
+document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.toggleAttribute('data-drop', true); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.removeAttribute('data-drop'); });
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  document.body.removeAttribute('data-drop');
+  addShots(e.dataTransfer.files);
+});
+
+// Mikrofon: nagrywa do chwili ciszy, a tekst powstaje na tym komputerze.
+let recording = null;
+const SPEECH = { missing: 'Mowę dodasz instalatorem', runtime: 'Brakuje Visual C++' };
+async function listen() {
+  hush();
+  note();
+  const speech = await api.speech();
+  if (speech !== 'ready') { note(SPEECH[speech]); phase('idle'); return; }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: settings.device ? { exact: settings.device } : undefined, channelCount: 1, noiseSuppression: true, echoCancellation: true } });
+  } catch {
+    note('Brak dostępu do mikrofonu');
+    phase('idle');
+    return;
+  }
+  const context = new AudioContext();
+  const meter = context.createAnalyser();
+  meter.fftSize = 2048;
+  context.createMediaStreamSource(stream).connect(meter);
+  const recorder = new MediaRecorder(stream);
+  const parts = [];
+  const silence = sound.createSilence();
+  const wave = new Float32Array(meter.fftSize);
+  let dropped = false;
+  const finish = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  recorder.onstop = async () => {
+    clearInterval(timer);
+    stream.getTracks().forEach((t) => t.stop());
+    context.close();
+    recording = null;
+    if (dropped || !silence.heard()) {
+      if (!dropped) note('Nic nie słyszę');
+      phase('idle');
+      return;
+    }
+    phase('writing');
+    note('Zapisuje');
+    try {
+      const decoder = new OfflineAudioContext(1, 1, 16000);
+      const audio = await decoder.decodeAudioData(await new Blob(parts, { type: recorder.mimeType }).arrayBuffer());
+      const text = await api.transcribe(sound.encodeWav(audio.getChannelData(0), 16000));
+      note(text ? '' : 'Nie rozumiem, powtórz');
+      if (!text) { phase('idle'); return; }
+      const all = [$('text').value.trim(), text].filter(Boolean).join(' ');
+      $('text').value = all;
+      if (settings.who === 'pet') submit(all);
+      else { phase('idle'); $('text').focus(); }
+    } catch {
+      note('Nie udało się zapisać mowy');
+      phase('idle');
+    }
+  };
+  const timer = setInterval(() => {
+    meter.getFloatTimeDomainData(wave);
+    const level = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    if (silence.push(level, performance.now()) !== 'listening') finish();
+  }, 50);
+  recording = { finish, cancel: () => { dropped = true; finish(); } };
+  recorder.start();
+  phase('listening');
+  note('Słucham');
+}
+let starting = false;
+$('mic').onclick = async () => {
+  if (recording) { recording.finish(); return; }
+  if (starting) return;
+  starting = true;
+  show('write');
+  await listen();
+  starting = false;
+};
+
+(async () => {
+  $('model').setOptions(Object.entries(await api.models()).map(([id, name]) => ({ id, name })));
+  api.onSettings((next) => { showSettings(next); fillDevices(); render(); });
+  showSettings(await api.settings());
+  fillDevices();
+  api.glassReady();
+})();
+
+// Ikona pojawia się tylko wtedy, gdy jest nowa wersja, i otwiera ustawienia z przyciskiem aktualizacji.
+function showUpdate(state) {
+  const { phase, version } = state.update;
+  $('update').hidden = !version || phase === 'working';
+  $('update').title = `Nowa wersja ${version}`;
+  $('update').setAttribute('aria-label', $('update').title);
+  report();
+}
+$('update').onclick = () => api.openSettings();
+api.onState(showUpdate);
+api.state().then(showUpdate);

@@ -1,0 +1,523 @@
+const { app, BrowserWindow, Menu, clipboard, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron');
+const { execFile, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createReader, createTracker, sessionLink } = require('./src/sessions');
+const { createChecklists } = require('./src/checklist');
+const { createPanel } = require('./src/panel');
+const { WIN, PET, GLASS_W, defaultAnchor, clampAnchor, windowAt, glassAt } = require('./src/placement');
+const { velocity, classify } = require('./ui/throw');
+const { askLink } = require('./src/ask');
+const { MODELS, cleanEnv, findClaude, createChat } = require('./src/claude');
+const { transcribe, speechState } = require('./src/speech');
+const { cleanImages, saveImages } = require('./src/images');
+const { createSettings } = require('./src/settings');
+const { checkUpdate, downloadUpdate } = require('./src/update');
+
+const NEW_SESSION = 'claude://code/new';
+const CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+const SESSIONS_DIR = process.env.ZWIERZAK_SESSIONS_DIR || path.join(CONFIG_DIR, 'sessions');
+const PROJECTS_DIR = process.env.ZWIERZAK_PROJECTS_DIR || path.join(CONFIG_DIR, 'projects');
+const POLL_MS = 700;
+const TICK_MS = 80;
+const KEEP_MS = 1000;
+const PEEK_MS = 12000;
+const MAX_WAV = 3 * 1024 * 1024;
+const STAGE_LIMIT_MS = 20000;
+const UPDATE_MS = 6 * 60 * 60 * 1000;
+const REPO = require('./package.json').repo;
+// Tyle ramki wokół szkła zakrywa jego rogi. Windows zaokrągla je tylko o 8 px, a szyba ma 18.
+const BEZEL = 3;
+// Tak startuje razem z Windows: sam zwierzak, bez okna ustawień.
+const QUIET = '--w-tle';
+const AUTOSTART = { path: process.execPath, args: [QUIET] };
+
+let win;
+let stage;
+let glass;
+let frost;
+let launcher;
+let settings;
+let on = true;
+let anchor;
+let drag;
+let moving = false;
+let lastView = '';
+let lastLook = '';
+let lastSessions = '';
+let mode = 'hidden';
+let glassSize = { width: GLASS_W, height: 160 };
+let lastPlace = '';
+let pinned = false;
+let forcedUntil = 0;
+let peekUntil = 0;
+let doneIds = new Set();
+let view = { mood: 'sleep', items: [] };
+let live = [];
+let chat;
+// faza: idle, checking, latest, ready, working, failed
+let update = { phase: 'idle', found: null };
+const read = createReader(SESSIONS_DIR);
+const tracker = createTracker();
+const checklists = createChecklists(PROJECTS_DIR);
+const panel = createPanel();
+const positionFile = () => path.join(app.getPath('userData'), 'pozycja.json');
+
+function loadAnchor() {
+  let saved = null;
+  try {
+    saved = JSON.parse(fs.readFileSync(positionFile(), 'utf8'));
+  } catch {}
+  const known = Number.isFinite(saved?.x) && Number.isFinite(saved?.y);
+  const display = known ? screen.getDisplayNearestPoint(saved) : screen.getPrimaryDisplay();
+  return clampAnchor(saved, display.workArea);
+}
+
+const areaOf = (p) => screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }).workArea;
+
+function placeGlass() {
+  const b = glassAt(anchor, areaOf(anchor), glassSize.height, glassSize.width);
+  glass.setBounds(b);
+  frost.setBounds({ x: b.x + BEZEL, y: b.y + BEZEL, width: b.width - 2 * BEZEL, height: b.height - 2 * BEZEL });
+  // Przy krawędzi ekranu szyba się przesuwa, a menu ma zostać nad zwierzakiem.
+  const spot = { shift: Math.round(anchor.x + PET.width / 2 - b.x - b.width / 2), below: b.y > anchor.y };
+  if (JSON.stringify(spot) !== lastPlace) glass.webContents.send('place', spot);
+  lastPlace = JSON.stringify(spot);
+}
+
+function place() {
+  anchor = clampAnchor(anchor, areaOf(anchor));
+  win.setBounds(windowAt(anchor));
+  if (mode !== 'hidden') placeGlass();
+}
+
+function showGlass() {
+  frost.showInactive();
+  glass.showInactive();
+}
+function hideGlass() {
+  glass.hide();
+  frost.hide();
+}
+
+function refresh(force = false) {
+  if (!win || win.isDestroyed()) return;
+  live = read();
+  view = tracker.update(live, Date.now());
+  const done = view.items.filter((i) => i.state === 'done').map((i) => i.id);
+  if (done.some((id) => !doneIds.has(id))) peekUntil = Date.now() + PEEK_MS;
+  doneIds = new Set(done);
+  const key = JSON.stringify(view);
+  if (force || key !== lastView) win.webContents.send('view', { ...view, dances: settings.all().dances });
+  lastView = key;
+  sendSessions();
+}
+
+async function sendSessions() {
+  if (mode === 'hidden') return;
+  const active = new Set(view.items.map((i) => i.id));
+  const all = [...view.items, ...live.filter((s) => s.used && !active.has(s.id)).map((s) => ({ id: s.id, title: s.title, state: 'idle', reason: null }))];
+  const transcript = new Map(live.map((s) => [s.id, s.sessionId]));
+  const list = await Promise.all(all.map(async (s) => ({ ...s, steps: await checklists.read(transcript.get(s.id)) })));
+  const key = JSON.stringify(list);
+  if (key === lastSessions || glass.isDestroyed()) return;
+  lastSessions = key;
+  glass.webContents.send('sessions', list);
+}
+
+const within = (p, r, pad) => p.x >= r.x - pad && p.x <= r.x + r.width + pad && p.y >= r.y - pad && p.y <= r.y + r.height + pad;
+
+// Oczy śledzą kursor, a szyba pokazuje się, gdy kursor jest przy zwierzaku.
+function tick() {
+  if (!win || win.isDestroyed() || glass.isDestroyed() || !on) return;
+  const p = screen.getCursorScreenPoint();
+  const side = (d, dead) => (Math.abs(d) < dead ? 0 : Math.sign(d));
+  const eyes = { x: side(p.x - anchor.x - PET.width / 2, 40), y: side(p.y - anchor.y - PET.height / 2, 40) };
+  const key = `${eyes.x},${eyes.y}`;
+  if (key !== lastLook) win.webContents.send('look', eyes);
+  lastLook = key;
+
+  const now = Date.now();
+  const next = panel.update({
+    overPet: within(p, { ...anchor, ...PET }, 8),
+    overGlass: within(p, glass.getBounds(), 14),
+    pinned: pinned || now < forcedUntil,
+    blocked: Boolean(drag) || moving,
+    peek: settings.all().peek && (view.items.some((i) => i.state === 'waiting') || (now < peekUntil && doneIds.size > 0)),
+  }, now);
+  if (next === mode) return;
+  mode = next;
+  glass.webContents.send('mode', mode);
+  if (mode === 'hidden') hideGlass();
+  else sendSessions();
+}
+
+// Gry na pełnym ekranie potrafią zdjąć oknu "zawsze na wierzchu". Wtedy zwierzak chował się za nimi na stałe.
+function keepOnTop() {
+  for (const w of [win, frost, glass, stage]) if (!w.isDestroyed() && !w.isAlwaysOnTop()) w.setAlwaysOnTop(true);
+}
+
+function openLink(url) {
+  shell.openExternal(url).catch((e) => console.error('Nie udało się otworzyć linku:', e.message));
+}
+
+function write() {
+  forcedUntil = Date.now() + 2000;
+  tick();
+  showGlass();
+  glass.focus();
+  glass.webContents.send('write');
+}
+
+// Logowanie dzieje się w osobnym oknie i w przeglądarce. Zwierzak nie widzi hasła ani kodu.
+function login() {
+  const exe = findClaude();
+  if (!exe) return;
+  spawn('cmd.exe', ['/d', '/s', '/c', `"start "Logowanie do Claude" "${exe}" auth login"`], { env: cleanEnv(process.env), windowsVerbatimArguments: true, windowsHide: true });
+}
+
+function account() {
+  const exe = findClaude();
+  if (!exe) return 'missing';
+  return new Promise((done) => {
+    execFile(exe, ['auth', 'status'], { env: cleanEnv(process.env), windowsHide: true, timeout: 15000 }, (_e, out) => done(/"loggedIn":\s*true/.test(out) ? 'yes' : 'no'));
+  });
+}
+
+function state() {
+  const main = screen.getPrimaryDisplay().id;
+  const all = screen.getAllDisplays();
+  let n = 1;
+  return {
+    on,
+    canAutostart: app.isPackaged,
+    autostart: app.isPackaged && app.getLoginItemSettings(AUTOSTART).executableWillLaunchAtLogin,
+    screens: all.map((d) => ({ id: String(d.id), name: d.id === main ? 'Główny' : all.length === 2 ? 'Drugi' : `Ekran ${(n += 1)}` })),
+    screen: String(screen.getDisplayNearestPoint(anchor).id),
+    version: app.getVersion(),
+    update: { phase: update.phase, version: update.found?.version ?? null },
+  };
+}
+function tell(channel, value) {
+  for (const w of [glass, launcher]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
+}
+
+function power(next) {
+  on = next;
+  if (on) {
+    win.showInactive();
+    place();
+  } else {
+    chat.stop();
+    mode = 'hidden';
+    glass.webContents.send('mode', mode);
+    hideGlass();
+    win.hide();
+  }
+  tell('state', state());
+}
+
+function setUpdate(phase, found = update.found) {
+  update = { phase, found };
+  tell('state', state());
+}
+// W tle milczy, gdy nie ma internetu albo nic nowego.
+async function lookForUpdate(asked = false) {
+  if (!app.isPackaged || !REPO || ['checking', 'working'].includes(update.phase)) return;
+  const before = update;
+  if (asked) setUpdate('checking');
+  try {
+    const found = await checkUpdate(fetch, REPO, app.getVersion());
+    if (update.phase !== 'working') setUpdate(found ? 'ready' : asked ? 'latest' : 'idle', found);
+  } catch (e) {
+    console.error('Nie sprawdzono aktualizacji:', e.message);
+    if (asked) setUpdate('failed', before.found);
+  }
+}
+// Instalator sam zamyka zwierzaka, podmienia pliki i włącza go ponownie. Gdy się nie uda, zwierzak działa dalej.
+async function installUpdate() {
+  if (update.phase === 'working') return;
+  if (!update.found) { lookForUpdate(true); return; }
+  setUpdate('working');
+  try {
+    const file = await downloadUpdate(fetch, update.found, path.join(app.getPath('temp'), 'zwierzak-aktualizacja'));
+    const child = spawn(file, ['/aktualizuj', `/z=${path.dirname(process.execPath)}`], { detached: true, stdio: 'ignore', cwd: path.dirname(file) });
+    child.on('error', () => setUpdate('failed'));
+    child.on('exit', () => setUpdate('failed'));
+    child.unref();
+  } catch (e) {
+    console.error('Nie zaktualizowano:', e.message);
+    setUpdate('failed');
+  }
+}
+
+function openLauncher() {
+  if (launcher && !launcher.isDestroyed()) {
+    if (launcher.isMinimized()) launcher.restore();
+    launcher.show();
+    launcher.focus();
+    return;
+  }
+  const area = areaOf(anchor);
+  const size = { width: 440, height: Math.min(680, area.height - 32) };
+  launcher = openWindow('launcher.html', {
+    ...size,
+    x: Math.round(area.x + (area.width - size.width) / 2),
+    y: Math.round(area.y + (area.height - size.height) / 2),
+    frame: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#c4c4c9', height: 40 },
+    transparent: false,
+    hasShadow: true,
+    backgroundColor: '#00000000',
+    backgroundMaterial: 'acrylic',
+    minimizable: true,
+    skipTaskbar: false,
+    alwaysOnTop: false,
+    icon: path.join(__dirname, 'ikona.ico'),
+  });
+  launcher.once('ready-to-show', () => launcher.show());
+  // Bez zwierzaka i bez okna nie ma po co działać dalej.
+  launcher.on('closed', () => { if (!on) app.quit(); });
+}
+
+function settle() {
+  moving = false;
+  place();
+  try {
+    fs.writeFileSync(positionFile(), JSON.stringify(anchor));
+  } catch (e) {
+    console.error('Nie zapisano pozycji:', e.message);
+  }
+  tell('state', state());
+}
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Czeka na komunikat od warstwy, ale nie dłużej niż limit, żeby zwierzak nigdy nie zniknął.
+function fromStage(channel, ms) {
+  return new Promise((done) => {
+    const finish = (_e, value) => {
+      clearTimeout(timer);
+      ipcMain.removeListener(channel, finish);
+      done(value);
+    };
+    const timer = setTimeout(finish, ms);
+    ipcMain.on(channel, finish);
+  });
+}
+
+// Przesuwanie okna jest skokowe, więc rzut rysuje nieruchoma warstwa na cały ekran.
+async function perform(kind, v, home) {
+  // Po mocnym rzucie wraca do domu, więc maź zostaje na tym monitorze, na którym mieszka.
+  const area = areaOf(kind === 'splat' ? home : anchor);
+  const local = (p) => ({ x: p.x - area.x, y: p.y - area.y });
+  const goal = clampAnchor(home, area);
+  win.setIgnoreMouseEvents(true, { forward: true });
+  stage.setBounds(area);
+  stage.showInactive();
+  const started = fromStage('stage-started', 1000);
+  const done = fromStage('stage-done', STAGE_LIMIT_MS);
+  stage.webContents.send('play', { kind, v, from: local(clampAnchor(anchor, area)), home: local(goal), width: area.width, height: area.height });
+  await started;
+  win.setOpacity(0);
+  const at = await done;
+  if (win.isDestroyed()) return;
+  anchor = kind === 'slide' && Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: at.x + area.x, y: at.y + area.y } : goal;
+  place();
+  win.webContents.send('returned', kind);
+  await wait(30);
+  win.setOpacity(1);
+  await wait(30);
+  stage.hide();
+}
+
+async function stopDrag() {
+  if (!drag) return;
+  drag.follow();
+  const { samples, home } = drag;
+  drag = null;
+  const v = velocity(samples, Date.now());
+  const thrown = systemPreferences.getAnimationSettings().prefersReducedMotion ? 'drop' : classify(v);
+  const kind = thrown === 'splat' && !settings.all().splat ? 'slide' : thrown;
+  moving = true;
+  try {
+    if (kind !== 'drop') await perform(kind, v, home);
+  } finally {
+    if (!win.isDestroyed()) {
+      win.setOpacity(1);
+      settle();
+    }
+  }
+}
+
+function startDrag() {
+  if (drag || moving) return;
+  const start = screen.getCursorScreenPoint();
+  const home = { ...anchor };
+  const samples = [];
+  const follow = () => {
+    const p = screen.getCursorScreenPoint();
+    samples.push({ ...p, t: Date.now() });
+    if (samples.length > 60) samples.shift();
+    anchor = { x: home.x + p.x - start.x, y: home.y + p.y - start.y };
+    win.setBounds(windowAt(anchor));
+  };
+  drag = { home, samples, follow };
+  follow();
+  tick();
+}
+
+ipcMain.on('ready', () => { place(); refresh(true); lastLook = ''; });
+ipcMain.on('interactive', (_e, on) => !moving && win.setIgnoreMouseEvents(!on, { forward: true }));
+ipcMain.on('drag-start', startDrag);
+ipcMain.on('drag-move', () => drag?.follow());
+ipcMain.on('drag-end', stopDrag);
+ipcMain.on('dismiss', (_e, id) => { tracker.dismiss(id); refresh(); });
+ipcMain.on('open-session', (_e, id) => {
+  const url = sessionLink(id);
+  if (!url) return;
+  openLink(url);
+  tracker.dismiss(id);
+  refresh();
+});
+ipcMain.on('glass-ready', () => { lastSessions = ''; lastPlace = ''; glass.webContents.send('mode', mode); });
+ipcMain.on('size', (_e, width, height) => {
+  if (!(width >= 1 && height >= 1)) return;
+  glassSize = { width: Math.min(GLASS_W, Math.round(width)), height: Math.round(height) };
+  if (mode === 'hidden') return;
+  placeGlass();
+  if (!glass.isVisible()) showGlass();
+});
+ipcMain.on('pin', (_e, on) => { pinned = Boolean(on); });
+ipcMain.on('voice', (_e, phase) => win.webContents.send('voice', phase));
+ipcMain.on('chat', (_e, text, model, raw) => {
+  const images = cleanImages(raw);
+  if (text || images.length) chat.send(text, model, images);
+});
+ipcMain.on('chat-stop', () => chat.stop());
+ipcMain.on('chat-reset', () => chat.reset());
+ipcMain.on('login', login);
+ipcMain.handle('models', () => MODELS);
+ipcMain.handle('settings', () => settings.all());
+ipcMain.on('set', (_e, key, value) => {
+  if (!settings.set(key, value)) return;
+  tell('settings', settings.all());
+  refresh(true);
+});
+ipcMain.handle('state', state);
+ipcMain.handle('account', account);
+ipcMain.on('power', (_e, next) => power(Boolean(next)));
+ipcMain.on('autostart', (_e, next) => {
+  if (app.isPackaged) app.setLoginItemSettings({ ...AUTOSTART, name: 'Zwierzak Claude', openAtLogin: Boolean(next), enabled: Boolean(next) });
+  tell('state', state());
+});
+ipcMain.on('update', installUpdate);
+ipcMain.on('open-settings', openLauncher);
+ipcMain.on('move-to', (_e, id) => {
+  const display = screen.getAllDisplays().find((d) => String(d.id) === id);
+  if (!display || drag || moving) return;
+  anchor = defaultAnchor(display.workArea);
+  settle();
+});
+ipcMain.handle('ask', (_e, target, text, raw) => {
+  const images = cleanImages(raw);
+  const toChat = target !== 'code';
+  if (toChat && images.length > 1) return 'one';
+  const files = images.length ? saveImages(path.join(app.getPath('userData'), 'zdjecia'), images) : [];
+  const { url, error } = askLink(target, text, files);
+  if (!url) return error;
+  if (toChat && images.length) clipboard.writeImage(nativeImage.createFromBuffer(images[0]));
+  openLink(url);
+  return toChat && images.length ? 'copied' : null;
+});
+ipcMain.handle('speech', () => speechState());
+ipcMain.handle('transcribe', (_e, wav) => {
+  if (!(wav instanceof ArrayBuffer) || wav.byteLength > MAX_WAV) throw new Error('nagranie');
+  return transcribe(Buffer.from(wav));
+});
+ipcMain.on('menu', () => {
+  Menu.buildFromTemplate([
+    { label: 'Napisz do Claude', click: write },
+    { label: 'Nowa sesja Code', click: () => openLink(NEW_SESSION) },
+    { label: 'Zatańcz', click: () => win.webContents.send('dance') },
+    { type: 'separator' },
+    { label: 'Ustawienia', click: openLauncher },
+    { label: 'Zamknij zwierzaka', click: () => app.quit() },
+  ]).popup({ window: win });
+});
+
+function openWindow(page, options) {
+  const w = new BrowserWindow({
+    show: false,
+    enableLargerThanScreen: true,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    title: 'Zwierzak Claude',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      sandbox: true,
+      contextIsolation: true,
+      backgroundThrottling: false,
+    },
+    ...options,
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  w.loadFile(path.join(__dirname, 'ui', page));
+  return w;
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    if (argv.includes(QUIET) || !win) return;
+    if (!on) power(true);
+    openLauncher();
+  });
+  app.whenReady().then(() => {
+    nativeTheme.themeSource = 'dark';
+    settings = createSettings(path.join(app.getPath('userData'), 'ustawienia.json'));
+    anchor = loadAnchor();
+    const cwd = path.join(app.getPath('userData'), 'rozmowa');
+    fs.mkdirSync(cwd, { recursive: true });
+    chat = createChat({ spawn, cwd, onEvent: (e) => !glass.isDestroyed() && glass.webContents.send('chat', e) });
+
+    win = openWindow('index.html', WIN);
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.once('ready-to-show', () => win.showInactive());
+    win.on('closed', () => app.quit());
+    stage = openWindow('stage.html', { ...screen.getPrimaryDisplay().workArea, focusable: false });
+    stage.setIgnoreMouseEvents(true);
+    // Prawdziwe rozmycie pulpitu działa tylko w oknie, które nie jest przezroczyste.
+    frost = openWindow('frost.html', { ...glassSize, transparent: false, focusable: false, hasShadow: true, backgroundColor: '#00000000', backgroundMaterial: 'acrylic' });
+    glass = openWindow('glass.html', { ...glassSize, parent: frost });
+
+    // Mikrofon tylko dla szyby i jego lista w ustawieniach, bez kamery i bez żadnych innych zgód.
+    const own = (wc) => wc === glass.webContents || wc === launcher?.webContents;
+    session.defaultSession.setPermissionRequestHandler((wc, name, done, details) => done(own(wc) && name === 'media' && !details.mediaTypes?.includes('video')));
+    session.defaultSession.setPermissionCheckHandler((wc, name, _origin, details) => own(wc) && name === 'media' && details.mediaType !== 'video');
+
+    if (!process.argv.includes(QUIET)) openLauncher();
+
+    setInterval(() => refresh(), POLL_MS);
+    setInterval(tick, TICK_MS);
+    setInterval(keepOnTop, KEEP_MS);
+    setTimeout(lookForUpdate, 15000);
+    setInterval(lookForUpdate, UPDATE_MS);
+    for (const ev of ['display-removed', 'display-added', 'display-metrics-changed']) {
+      screen.on(ev, () => { if (!drag && !moving) place(); });
+    }
+  });
+  app.on('will-quit', () => chat?.stop());
+  app.on('window-all-closed', () => app.quit());
+}

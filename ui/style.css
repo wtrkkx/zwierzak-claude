@@ -1,0 +1,72 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: transparent; user-select: none; }
+body { font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #fff; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid #f0997b; outline-offset: 2px; }
+
+/* Warstwa na cały ekran: lot, maź i krab. Okno stoi, rusza się tylko obrazek. */
+#fx { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+#actor { position: absolute; left: 0; top: 0; width: 126px; height: 98px; will-change: transform; }
+#actor[hidden] { display: none; }
+#actor svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.crab-only { visibility: hidden; }
+.crab .crab-only { visibility: visible; }
+.wet { fill: #ffd9c7; }
+.crab .legs-a { animation: tap .16s linear infinite; --by: -.9px; }
+.crab .legs-b { animation: tap .16s linear -.08s infinite; --by: -.9px; }
+.crab .claws { animation: tap .32s ease-in-out infinite; --by: -.6px; }
+
+
+#dock { position: absolute; left: 60px; top: 64px; width: 126px; }
+#pet { display: block; width: 126px; height: 98px; cursor: grab; }
+#pet:active { cursor: grabbing; }
+#pet svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; pointer-events: none; }
+.clay { fill: #d97757; } .ink { fill: #141414; }
+.lid { fill: #8f949c; } .logo { fill: #e8eaed; } .base { fill: #666b73; }
+.alert { fill: #fac775; } .zzz { fill: #c8c8c8; }
+
+[class*="on-"] { visibility: hidden; }
+[data-mood="working"] .on-working, [data-mood="waiting"] .on-waiting,
+[data-mood="sleep"]:not([data-react]) .on-sleep { visibility: visible; }
+[data-mood="waiting"] .arm-right { visibility: hidden; }
+
+[class*="eye-"], .blush, .stars { visibility: hidden; }
+[data-face="open"] .eye-open, [data-face="closed"] .eye-closed, [data-face="happy"] .eye-happy,
+[data-face="wide"] .eye-wide, [data-face="ouch"] .eye-ouch, [data-face="dizzy"] .eye-dizzy,
+[data-react="love"] .blush, [data-react="dizzy"] .stars { visibility: visible; }
+.eye-open { transform: translate(calc(var(--look-x, 0) * .5px), calc(var(--look-y, 0) * .5px)); }
+.shine { fill: #fff; } .blush { fill: #f2a08a; } .stars { fill: #fac775; }
+[data-react="hit"] .clay { fill: #e8553d; }
+[data-react="dance"] .body { animation: none !important; }
+[data-react="dance"] #pet svg { transition: transform .08s ease-out; }
+[data-react="dance"] [class^="arm-"] { animation: none !important; transition: transform .08s ease-out; visibility: visible; }
+[data-react="dance"] :is(.on-working, .on-waiting) { visibility: hidden; }
+[data-arms="up"] [class^="arm-"], [data-arms="left"] .arm-left, [data-arms="right"] .arm-right { transform: translateY(-3px); }
+
+.mouth { visibility: hidden; }
+[data-voice="speaking"] .mouth { visibility: visible; animation: talk .28s steps(2) infinite; }
+[data-voice]:is([data-voice="thinking"], [data-voice="writing"]) .on-working { visibility: visible; }
+[data-voice]:is([data-voice="speaking"], [data-voice="listening"]) .on-working { visibility: hidden !important; }
+[data-voice] .on-sleep { visibility: hidden !important; }
+@keyframes talk { 50% { transform: scaleY(.4); } }
+
+.pop { position: absolute; left: 50%; top: 4px; pointer-events: none; font-weight: 700; font-size: 15px; white-space: nowrap; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; animation: pop .9s ease-out both; }
+.heart { width: 16px; height: 14px; fill: #f0567a; shape-rendering: crispEdges; }
+@keyframes pop { from { transform: translate(calc(-50% + var(--dx)), 0); opacity: 1; } 60% { opacity: 1; } to { transform: translate(calc(-50% + var(--dx) * 1.6), -34px); opacity: 0; } }
+
+.body, .mouth { transform-box: fill-box; transform-origin: 50% 100%; }
+[data-mood="working"] .body { animation: tap .5s steps(2) infinite; --by: .5px; }
+[data-mood="working"] .arm-left { animation: tap .3s steps(2) infinite; --by: 1px; }
+[data-mood="working"] .arm-right { animation: tap .3s steps(2) .15s infinite; --by: 1px; }
+[data-mood="waiting"] .wave { animation: tap .5s steps(2) infinite; --by: 1px; }
+[data-react="dizzy"] .body { animation: sway .8s ease-in-out infinite; }
+[data-react="dizzy"] .stars { animation: twinkle .4s steps(2) infinite; }
+[data-react="held"] .body { animation: dangle .3s steps(2) infinite; transform-origin: 50% 0; }
+[data-react="love"] .body { animation: sway 1s ease-in-out infinite; }
+[data-mood="sleep"]:not([data-react]) .body { animation: breathe 3s ease-in-out infinite; }
+@keyframes tap { 50% { transform: translateY(var(--by)); } }
+@keyframes sway { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes dangle { 50% { transform: rotate(5deg); } }
+@keyframes twinkle { 50% { transform: translateX(1px); } }
+@keyframes breathe { 50% { transform: scaleY(.94); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

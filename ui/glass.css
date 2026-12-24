@@ -1,0 +1,101 @@
+/* Szyba: rozmycie pulpitu daje Windows, tu jest tylko grafitowe przyciemnienie.
+   Jeden akcent (glina maskotki) oznacza bieżący krok i to, co czeka na człowieka. */
+:root {
+  --text: #ededed; --soft: #c4c4c9; --muted: #a9a9af; --line: rgb(237 237 237 / .1);
+  --raised: rgb(237 237 237 / .1); --clay: #e08a6b; --clay-fill: #d97757; --ink: #1a100c; --good: #6fd0a0;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { overflow: hidden; background: transparent; user-select: none; }
+body { font: 14px/20px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--text); }
+button, textarea { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
+[hidden], body:not([data-mode="full"]) .full-only, body:not([data-mode="full"][data-view="write"]) .write-only { display: none !important; }
+
+/* Ramka zakrywa rogi szkła spod spodu (BEZEL w main.js), dlatego jest pełna. */
+#pane { display: flex; flex-direction: column; justify-content: flex-end; width: max-content; border-radius: 18px; background: rgb(20 20 21 / .64); box-shadow: inset 0 0 0 3.5px #2c2c2f; overflow: hidden; }
+body[data-wide] #pane { width: 320px; }
+#pane > * + *:not(#bar) { border-top: 1px solid var(--line); }
+#pane > section:empty { display: none; }
+#sessions:empty + *, #sessions:empty + [hidden] + * { border-top: 0 !important; }
+
+/* Małe menu */
+#bar { display: flex; align-self: center; gap: 4px; padding: 8px; transform: translateX(var(--shift, 0)); }
+body[data-below] #bar { order: -1; }
+#bar [aria-pressed="true"] { background: var(--raised); color: var(--text); }
+body[data-folded] #fold svg { transform: rotate(180deg); }
+#sessions .none { padding: 8px 12px; font-size: 13px; color: var(--muted); }
+
+/* Zdjęcia */
+#shots { display: flex; gap: 8px; padding-bottom: 8px; }
+#shots:empty { display: none; }
+.shot { position: relative; width: 48px; height: 48px; }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.shot button { position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 10px; background: #232325; color: var(--text); }
+.shot svg { width: 12px; height: 12px; }
+body[data-drop] #pane { background: rgb(60 60 63 / .72); }
+
+/* Sesja */
+#sessions { padding: 8px 8px 0; max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
+.session { border-radius: 10px; }
+.row { display: flex; align-items: center; height: 36px; }
+.row .name { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 12px; text-align: left; border-radius: 10px; }
+.row .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.row .state { flex: none; font-size: 12px; line-height: 16px; color: var(--muted); }
+.waiting .state { color: var(--clay); }
+.done .state { color: var(--good); }
+.row button:hover { background: var(--raised); }
+
+/* Postęp: jeden piksel maskotki na jeden krok */
+.steps { padding: 4px 12px 12px; }
+.progress { display: flex; align-items: center; gap: 12px; }
+.pixels { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.pixels i { width: 8px; height: 8px; background: rgb(237 237 237 / .2); }
+.pixels .completed { background: var(--soft); }
+.pixels .in_progress { background: var(--clay-fill); }
+.count { font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.steps ol { list-style: none; padding: 0; margin-top: 8px; max-height: 192px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
+.steps li { display: flex; gap: 8px; padding: 2px 0; font-size: 13px; color: var(--soft); }
+.steps li svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.steps li.completed { color: var(--muted); }
+.steps li.in_progress { color: var(--text); font-weight: 500; }
+.steps li.in_progress svg { color: var(--clay); }
+.steps .none { font-size: 13px; color: var(--muted); }
+svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Rozmowa */
+#talk { padding: 16px 16px 12px; }
+#asked { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#answer { margin-top: 4px; max-height: 180px; overflow-y: auto; white-space: pre-wrap; user-select: text; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
+#answer.wait { color: var(--muted); }
+#talk-tools { display: flex; gap: 16px; margin-top: 8px; }
+.text-button { font-size: 13px; color: var(--soft); border-radius: 4px; }
+.text-button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+#login { color: var(--clay); }
+
+/* Pisanie */
+#ask { padding: 16px 8px 0 16px; }
+#text { display: block; width: 100%; height: 40px; resize: none; outline: 0; user-select: text; scrollbar-width: none; }
+#text::placeholder { color: var(--muted); }
+.tools pick-list { margin-left: -8px; font-size: 13px; }
+.tools { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+#note { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--clay); }
+.icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--soft); transition: background-color .15s var(--ease), color .15s var(--ease), transform .15s var(--ease); }
+.icon:hover, .icon[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+.icon:active { transform: scale(.97); }
+.icon svg { width: 18px; height: 18px; }
+#send { background: var(--clay-fill); color: var(--ink); }
+#send:hover { background: #e58a6b; color: var(--ink); }
+#bar #update { color: var(--clay); }
+#bar #mic[aria-pressed="true"] { color: var(--ink); background: var(--clay); }
+
+/* Ustawienia */
+#settings { padding: 8px 16px; }
+#settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 32px; font-size: 13px; color: var(--soft); }
+#settings pick-list { max-width: 200px; margin-right: -4px; }
+
+[data-fresh] #pane { animation: enter .2s var(--ease); }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

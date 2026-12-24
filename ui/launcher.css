@@ -1,0 +1,39 @@
+/* Launcher: ta sama szyba co nad zwierzakiem. Pomarańczowa jest tylko maskotka i jedna rzecz do zrobienia. */
+:root {
+  --text: #ededed; --soft: #c4c4c9; --muted: #a9a9af; --line: rgb(237 237 237 / .1);
+  --raised: rgb(237 237 237 / .1); --clay: #e08a6b;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  color-scheme: dark;
+}
+body { display: flex; flex-direction: column; background: rgb(20 20 21 / .72); color: var(--text); font: 14px/20px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+[hidden] { display: none !important; }
+:focus-visible, button:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
+header { flex: none; height: 40px; padding: 0 16px; line-height: 40px; font-size: 12px; color: var(--muted); -webkit-app-region: drag; }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 16px; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
+
+#hero { display: flex; align-items: center; gap: 24px; padding: 16px 0 24px; }
+#portrait { flex: none; width: 126px; height: 98px; }
+#portrait svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; }
+#portrait .clay { transition: fill .18s var(--ease); }
+body[data-off] #portrait .clay { fill: #6b6b70; }
+h1 { font-size: 20px; line-height: 28px; font-weight: 500; }
+.main-button { height: 36px; margin-top: 12px; padding: 0 16px; border-radius: 12px; background: var(--raised); transition: background-color .15s var(--ease), transform .15s var(--ease); }
+.main-button:hover { background: rgb(237 237 237 / .16); }
+.main-button:active { transform: scale(.98); }
+body[data-off] .main-button { background: var(--text); color: #171717; }
+
+h2 { font-size: 13px; line-height: 20px; font-weight: 400; color: var(--muted); padding: 16px 0 4px; border-top: 1px solid var(--line); }
+section:not(#hero) + section { margin-top: 16px; }
+label, .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 36px; }
+pick-list { max-width: 232px; margin-right: -4px; }
+.quiet, #account { color: var(--muted); }
+.text-button { color: var(--clay); border-radius: 4px; }
+.text-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Przełącznik z dwóch pikseli, jak maskotka */
+input[type="checkbox"] { flex: none; appearance: none; width: 32px; height: 16px; margin: 0; background: rgb(237 237 237 / .16); cursor: pointer; transition: background-color .15s var(--ease); }
+input[type="checkbox"]::before { content: ""; display: block; width: 16px; height: 16px; background: var(--muted); transition: transform .15s var(--ease), background-color .15s var(--ease); }
+input[type="checkbox"]:checked { background: rgb(237 237 237 / .4); }
+input[type="checkbox"]:checked::before { transform: translateX(16px); background: #fff; }
+input:disabled { opacity: .4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

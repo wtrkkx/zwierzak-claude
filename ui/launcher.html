@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Zwierzak Claude</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="launcher.css">
+<link rel="stylesheet" href="pick.css">
+</head>
+<body data-mood="idle" data-face="open">
+<header>Zwierzak Claude</header>
+<main>
+  <section id="hero">
+    <div id="portrait" data-mascot></div>
+    <div>
+      <h1 id="status">Działa</h1>
+      <button id="power" class="main-button">Wyłącz zwierzaka</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-pet">
+    <h2 id="h-pet">Zwierzak</h2>
+    <label>Włączaj razem z Windows <input type="checkbox" id="autostart"></label>
+    <label>Ekran <pick-list id="screen"></pick-list></label>
+    <label>Pokaż skrót, gdy sesja czeka lub skończy <input type="checkbox" id="peek"></label>
+    <label>Tańcz po skończonej pracy <input type="checkbox" id="dances"></label>
+    <label>Rozpadaj się po mocnym rzucie <input type="checkbox" id="splat"></label>
+    <div class="line"><span id="version" class="quiet" aria-live="polite"></span><button id="update" class="text-button"></button></div>
+  </section>
+
+  <section aria-labelledby="h-talk">
+    <h2 id="h-talk">Rozmowa</h2>
+    <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja Claude</option></pick-list></label>
+    <label id="model-row">Model <pick-list id="model"></pick-list></label>
+    <label id="target-row">Otwieraj w <pick-list id="target"><option value="chat">Czat</option><option value="code">Code</option></pick-list></label>
+    <label>Czyta na głos <pick-list id="voice"></pick-list></label>
+    <label>Mikrofon <pick-list id="device"></pick-list></label>
+    <div id="account-row" class="line"><span id="account">Sprawdzam konto Claude</span><button id="login" class="text-button" hidden>Zaloguj się</button></div>
+  </section>
+</main>
+<script src="mascot.js"></script>
+<script src="pick.js"></script>
+<script src="options.js"></script>
+<script src="launcher.js"></script>
+</body>
+</html>
