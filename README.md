@@ -2,7 +2,7 @@
 
 Mała maskotka na pulpit Windows 11. Pokazuje, co robią sesje Claude Code i OpenCode, przekazuje wiadomości, zdjęcia i głos do Claude, tańczy i nie lubi być rzucana.
 
-**[Pobierz instalator](../../releases/latest/download/Zwierzak-Claude-Instalator.exe)** (ok. 4 MB, resztę pobiera podczas instalacji)
+**[Pobierz instalator](../../releases/latest/download/Zwierzak-Claude-Instalator.exe)** (ok. 15 MB, resztę pobiera podczas instalacji)
 
 ![Instalator zwierzaka](docs/instalator.png)
 
