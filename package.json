@@ -1,6 +1,6 @@
 {
   "name": "zwierzak-claude",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Zwierzak na pulpit, który pokazuje stan sesji Claude Code",
   "private": true,
   "main": "main.js",
