@@ -73,7 +73,7 @@ test('kolejność zależy od aktywności, a nie od daty pliku', async () => {
 test('nie miesza kont i znosi brak albo uszkodzenie danych', async () => {
   const mixed = folder({ sessions: [{ n: 1, at: T, account: 'nowe' }, { n: 2, at: T - 1000, account: 'stare' }], blob: Buffer.alloc(500, 7) });
   assert.deepEqual((await open(mixed).read()).sessions.map((s) => s.title), ['Sesja 1']);
-  assert.deepEqual(await open(path.join(os.tmpdir(), 'nie-ma-takiego')).read(), { sessions: [], projects: [] });
+  assert.deepEqual(await open(path.join(os.tmpdir(), 'nie-ma-takiego')).read(), { sessions: [], projects: [], folders: [] });
   assert.deepEqual(fromCache({ clientState: { queries: [null, { queryKey: ['chat_conversation_list'] }, { queryKey: ['project_list'], state: { data: [null, { uuid: '../x', name: 'zły' }] } }] } }), { chats: [], projects: [] });
 });
 

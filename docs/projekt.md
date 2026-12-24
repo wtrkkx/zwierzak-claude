@@ -95,3 +95,7 @@ w aplikacji. Bez głosu i bez autostartu.
 - Strzałka w menu: `src/recents.js` czyta `claude-code-sessions/*/*/local_*.json` i podręczną listę czatów oraz projektów z IndexedDB
   aplikacji Claude (najwyżej 30 ostatnich czatów, format nieudokumentowany). Tylko odczyt, tylko nazwa, data i identyfikator, tylko
   przy otwartej liście. Gdy aplikacja zmieni format, zostają same sesje Code. Danych logowania zwierzak nie otwiera.
+- Głos: `src/tts.js` (Supertonic 3 przez onnxruntime-node) w osobnym procesie `src/voice-worker.js`, który znika po 5 min ciszy.
+  Pliki trafiają do `glosy` w danych programu, z sumami w `src/voice.js`. Liczby zamienia na słowa `src/numbers.js`, bo model czytał je źle.
+- Odpowiedzi rysuje `ui/rich.js` (elementy strony, nigdy innerHTML). `/usage` ma osobne tłumaczenie z angielskiego tekstu Claude Code.
+- Projekt: folder otwiera `claude://code/new?folder=`, a projekt z czatu tylko `claude://claude.ai/project/<id>`, dlatego tekst idzie przez schowek.

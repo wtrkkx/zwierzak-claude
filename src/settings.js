@@ -1,5 +1,5 @@
 const fs = require('node:fs');
-const { MODELS } = require('./claude');
+const { MODELS, EFFORTS } = require('./claude');
 
 const oneOf = (...values) => (v) => values.includes(v);
 const flag = (v) => typeof v === 'boolean';
@@ -8,6 +8,10 @@ const text = (v) => typeof v === 'string' && v.length < 300;
 const RULES = {
   who: ['pet', oneOf('pet', 'app')],
   model: ['sonnet', oneOf(...Object.keys(MODELS))],
+  effort: ['medium', oneOf(...Object.keys(EFFORTS))],
+  // Pusty, 'chat:<id projektu z czatu>' albo 'folder:<ścieżka>'.
+  project: ['', text],
+  folders: [[], (v) => Array.isArray(v) && v.length <= 8 && v.every(text)],
   target: ['chat', oneOf('chat', 'code', 'opencode')],
   voice: ['', text],
   device: ['', text],

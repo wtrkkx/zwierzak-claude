@@ -16,6 +16,9 @@ To nieoficjalny program fanowski, niezwiązany z firmami Anthropic i Anomaly ani
 - Gdy pracuje OpenCode (od wersji 2), zamienia się w drugiego zwierzaka z logo OpenCode
 - Strzałka pokazuje 5 ostatnich sesji i czatów z aplikacji Claude oraz projekty, a kliknięcie je otwiera. Nazwy czyta z plików aplikacji na tym komputerze i nigdzie ich nie wysyła (czaty i projekty można wyłączyć w ustawieniach)
 - Daje znać, gdy sesja czeka na zgodę albo skończyła
+- Odpowiada na modelach Opus 5.6, Sonnet 5.6, Haiku 5.5 i Fable 5.2 z wybranym wysiłkiem, a plany, porównania i `/usage` pokazuje jako checklisty, tabele i paski
+- Wysyła wiadomość do wybranego folderu (nowa sesja Code) albo projektu z czatu (tekst czeka w schowku, bo link do projektu go nie przyjmuje)
+- Czyta odpowiedzi jednym z 10 głosów [Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3), które działają na komputerze (pobierane w ustawieniach, ok. 400 MB, licencja OpenRAIL-M z ograniczeniami użycia)
 - Rozpoznaje mowę na komputerze, bez wysyłania nagrań (Whisper, pobiera się osobno, ok. 550 MB)
 - Sam się aktualizuje, gdy nikt nie używa komputera (można to wyłączyć w ustawieniach)
 

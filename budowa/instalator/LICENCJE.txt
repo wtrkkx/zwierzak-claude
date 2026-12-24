@@ -7,6 +7,10 @@ whisper.cpp i ggml (rozpoznawanie mowy), licencja MIT
 Copyright (c) 2023-2026 The ggml authors
 Model Whisper, licencja MIT
 Copyright (c) 2022 OpenAI
+ONNX Runtime (silnik głosu), licencja MIT
+Copyright (c) Microsoft Corporation
+Przykład użycia Supertonic, licencja MIT
+Copyright (c) 2025 Supertone Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,3 +29,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Głosy Supertonic 3 (Supertone Inc.) nie są częścią programu. Pobierają się na życzenie z Hugging Face
+na licencji OpenRAIL-M, a jej tekst trafia do folderu z głosami. Licencja obowiązuje każdego, kto ich używa.
+Zabrania m.in. podszywania się pod innych bez ich zgody, nękania, szerzenia szkodliwych fałszywych informacji
+i ukrywania, że nagranie stworzyła maszyna.

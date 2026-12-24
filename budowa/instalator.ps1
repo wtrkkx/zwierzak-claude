@@ -27,6 +27,8 @@ try {
   New-Item -ItemType Directory "$app\speech\program\Release" | Out-Null
   foreach ($n in 'main.js', 'preload.js', 'package.json', 'ikona.ico', 'src', 'ui') { Copy-Item "$PSScriptRoot\..\$n" $app -Recurse }
   Get-ChildItem "$PSScriptRoot\..\speech\program\Release" -File | Where-Object { $_.Name -match '^(whisper-cli\.exe|whisper\.dll|ggml.*\.dll)$' } | Copy-Item -Destination "$app\speech\program\Release"
+  . "$PSScriptRoot\glos.ps1"
+  Copy-SilnikGlosu "$PSScriptRoot\.." $app
   Copy-Item "$src\LICENCJE.txt" "$tmp\p"
   Invoke-Csc "$tmp\p\Odinstaluj.exe" @()
   Add-Type -AssemblyName System.IO.Compression.FileSystem

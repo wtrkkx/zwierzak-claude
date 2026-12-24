@@ -125,17 +125,22 @@ async function dataDirs(env) {
   return [...names.map((n) => path.join(store, n)), path.join(env.APPDATA ?? '', 'Claude')];
 }
 
+// Foldery robocze samej aplikacji nie są niczyim projektem.
+const OWN = /[\\/](scratch-workspaces|claude-code-worktrees|\.claude[\\/]worktrees)[\\/]/i;
+
 function createRecents(env = process.env) {
   let cached = { key: '', value: { chats: [], projects: [] } };
 
   // Plik zmienia się też bez rozmowy, więc jego data jest zawsze późniejsza niż ostatnia aktywność i pozwala skończyć wcześniej.
-  async function code(files, count) {
+  async function code(files, count, folders = new Set()) {
     const items = [];
     for (const { file, mtimeMs } of files) {
       if (items.length >= count && newest(items)[count - 1].at > mtimeMs) break;
       try {
         const raw = JSON.parse(await fs.readFile(file, 'utf8'));
         const item = raw.isArchived ? null : toItem('code', raw.sessionId, raw.title, raw.lastActivityAt ?? raw.createdAt);
+        const folder = raw.originCwd ?? raw.cwd;
+        if (item && typeof folder === 'string' && !OWN.test(folder)) folders.add(folder);
         if (item) items.push(item);
       } catch {}
     }
@@ -164,10 +169,11 @@ function createRecents(env = process.env) {
     // Każde konto ma swój folder. Pokazują się sesje konta używanego ostatnio.
     const at = ({ files, chats: c }) => Math.max(files[0]?.mtimeMs ?? 0, c.chats[0]?.at ?? 0);
     const best = cache.sort((a, b) => at(b) - at(a))[0];
-    if (!best) return { sessions: [], projects: [] };
+    if (!best) return { sessions: [], projects: [], folders: [] };
     const account = best.files[0] && path.dirname(best.files[0].file);
-    const own = await code(best.files.filter((f) => path.dirname(f.file) === account), count);
-    return { sessions: newest([...own, ...best.chats.chats]).slice(0, count), projects: best.chats.projects.slice(0, projectCount) };
+    const folders = new Set();
+    const own = await code(best.files.filter((f) => path.dirname(f.file) === account), count, folders);
+    return { sessions: newest([...own, ...best.chats.chats]).slice(0, count), projects: best.chats.projects.slice(0, projectCount), folders: [...folders] };
   }
 
   return { read };

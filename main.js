@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,8 +10,9 @@ const { createPanel } = require('./src/panel');
 const { WIN, PET, GLASS_W, defaultAnchor, clampAnchor, windowAt, glassAt } = require('./src/placement');
 const { velocity, classify } = require('./ui/throw');
 const { askLink } = require('./src/ask');
-const { MODELS, cleanEnv, findClaude, createChat } = require('./src/claude');
+const { MODELS, EFFORTS, cleanEnv, findClaude, createChat } = require('./src/claude');
 const { transcribe, speechState } = require('./src/speech');
+const { LICENSE_URL, hasVoices, downloadVoices, createVoice } = require('./src/voice');
 const { cleanImages, saveImages } = require('./src/images');
 const { serviceDir, openCodeLink, createOpenCode } = require('./src/opencode');
 const { chooseLook, moodFor } = require('./src/look');
@@ -68,6 +69,11 @@ let chat;
 let lastChat = -Infinity;
 // faza: idle, checking, latest, ready, working, failed
 let update = { phase: 'idle', found: null };
+// Głosy do pobrania: none, loading, ready, failed
+let voices = { phase: 'none', progress: 0 };
+let voiceStop = null;
+let voice;
+const voiceDir = () => process.env.ZWIERZAK_VOICES_DIR || path.join(app.getPath('userData'), 'glosy');
 const read = createReader(SESSIONS_DIR);
 const openCode = createOpenCode({ dir: OPENCODE_DIR, fetch: (...args) => fetch(...args) });
 const tracker = createTracker();
@@ -236,6 +242,7 @@ function state() {
     screens: all.map((d) => ({ id: String(d.id), name: d.id === main ? 'Główny' : all.length === 2 ? 'Drugi' : `Ekran ${(n += 1)}` })),
     screen: String(screen.getDisplayNearestPoint(anchor).id),
     version: app.getVersion(),
+    voices,
     update: { phase: update.phase, version: update.found?.version ?? null },
   };
 }
@@ -292,6 +299,40 @@ async function installUpdate() {
   }
 }
 
+function setVoices(phase, progress = 0) {
+  voices = { phase, progress };
+  tell('state', state());
+}
+async function getVoices() {
+  if (voices.phase === 'loading') return;
+  voiceStop = new AbortController();
+  setVoices('loading');
+  try {
+    await downloadVoices({ fetch, dir: voiceDir(), signal: voiceStop.signal, onProgress: (p) => { if (Math.floor(p * 100) > voices.progress) setVoices('loading', Math.floor(p * 100)); } });
+    settings.set('voice', 'glos:F1');
+    setVoices('ready');
+    tell('settings', settings.all());
+  } catch (e) {
+    if (!voiceStop.signal.aborted) console.error('Nie pobrano głosów:', e.message);
+    setVoices(voiceStop.signal.aborted ? 'none' : 'failed');
+  }
+}
+function dropVoices() {
+  if (voices.phase !== 'ready') return;
+  voice.close();
+  // Proces z modelem potrzebuje chwili, żeby puścić pliki.
+  setTimeout(() => {
+    try {
+      fs.rmSync(voiceDir(), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (e) {
+      console.error('Nie usunięto głosów:', e.message);
+    }
+    if (settings.all().voice.startsWith('glos:')) settings.set('voice', '');
+    setVoices(hasVoices(voiceDir()) ? 'ready' : 'none');
+    tell('settings', settings.all());
+  }, 500);
+}
+
 const triedFile = () => path.join(app.getPath('userData'), 'aktualizacja.json');
 function autoUpdate() {
   if (update.phase !== 'ready') return;
@@ -301,7 +342,7 @@ function autoUpdate() {
   } catch {}
   const { version } = update.found;
   const now = Date.now();
-  const busy = Boolean(drag) || moving || pinned || mode === 'full' || Boolean(launcher && !launcher.isDestroyed()) || now - lastChat < CHAT_MS;
+  const busy = Boolean(drag) || moving || pinned || voices.phase === 'loading' || mode === 'full' || Boolean(launcher && !launcher.isDestroyed()) || now - lastChat < CHAT_MS;
   if (!mayInstall({ auto: settings.all().autoUpdate, version, tried, busy, uptime: process.uptime() * 1000, away: powerMonitor.getSystemIdleTime(), now })) return;
   try {
     fs.writeFileSync(triedFile(), JSON.stringify({ version, at: now }));
@@ -465,15 +506,33 @@ ipcMain.on('size', (_e, width, height) => {
 });
 ipcMain.on('pin', (_e, on) => { pinned = Boolean(on); });
 ipcMain.on('voice', (_e, phase) => win.webContents.send('voice', phase));
-ipcMain.on('chat', (_e, text, model, raw) => {
+ipcMain.on('chat', (_e, text, model, raw, effort) => {
   const images = cleanImages(raw);
   lastChat = Date.now();
-  if (text || images.length) chat.send(text, model, images);
+  if (text || images.length) chat.send(text, model, images, effort);
 });
 ipcMain.on('chat-stop', () => chat.stop());
 ipcMain.on('chat-reset', () => chat.reset());
 ipcMain.on('login', login);
-ipcMain.handle('models', () => MODELS);
+ipcMain.handle('models', () => ({ models: MODELS, efforts: EFFORTS }));
+ipcMain.on('speak', (e, id, text, name) => voice.say(id, text, name, (m) => { if (!e.sender.isDestroyed()) e.sender.send('sound', m); }));
+ipcMain.on('speak-stop', () => voice.stop());
+ipcMain.on('voices', (_e, what) => ({ get: getVoices, stop: () => voiceStop?.abort(), drop: dropVoices, license: () => openLink(LICENSE_URL) })[what]?.());
+const isFolder = (dir) => { try { return path.isAbsolute(dir) && fs.statSync(dir).isDirectory(); } catch { return false; } };
+ipcMain.handle('projects', async () => {
+  const found = await recents.read({ withChats: settings.all().chats, count: 40, projectCount: 20 });
+  const folders = [...new Set([...settings.all().folders, ...found.folders])].filter(isFolder).slice(0, 12);
+  return [...found.projects.map((p) => ({ id: `chat:${p.id}`, name: p.title })), ...folders.map((f) => ({ id: `folder:${f}`, name: path.basename(f) || f }))];
+});
+ipcMain.handle('pick-folder', async () => {
+  const { filePaths } = await dialog.showOpenDialog(glass, { title: 'Wybierz folder projektu', properties: ['openDirectory'] });
+  const [folder] = filePaths;
+  if (!folder) return null;
+  settings.set('folders', [folder, ...settings.all().folders.filter((f) => f !== folder)].slice(0, 8));
+  settings.set('project', `folder:${folder}`);
+  tell('settings', settings.all());
+  return folder;
+});
 ipcMain.handle('settings', () => settings.all());
 ipcMain.on('set', (_e, key, value) => {
   if (!settings.set(key, value)) return;
@@ -495,8 +554,27 @@ ipcMain.on('move-to', (_e, id) => {
   anchor = defaultAnchor(display.workArea);
   settle();
 });
-ipcMain.handle('ask', (_e, target, text, raw) => {
+ipcMain.handle('ask', async (_e, target, text, raw) => {
   const images = cleanImages(raw);
+  const [, where, project] = /^(chat|folder):(.+)$/s.exec(settings.all().project) ?? [];
+  if (where === 'chat') {
+    // Link do projektu nie przyjmuje tekstu, więc wiadomość czeka w schowku.
+    const url = recentLink('project', project);
+    const clean = String(text).trim();
+    if (!url) return 'gone';
+    if (images.length > 1) return 'one';
+    if (images.length && clean) return 'either';
+    if (images.length) await clipboard.writeImage(nativeImage.createFromBuffer(images[0]));
+    else if (clean) await clipboard.writeText(clean.toWellFormed());
+    openLink(url);
+    return images.length || clean ? 'paste' : null;
+  }
+  if (where === 'folder') {
+    if (!isFolder(project)) return 'gone';
+    const { url, error } = askLink('code', text, images.length ? saveImages(path.join(app.getPath('userData'), 'zdjecia'), images) : [], null, project);
+    if (url) openLink(url);
+    return error ?? null;
+  }
   const toChat = target !== 'code';
   if (toChat && images.length > 1) return 'one';
   const files = images.length ? saveImages(path.join(app.getPath('userData'), 'zdjecia'), images) : [];
@@ -506,7 +584,7 @@ ipcMain.handle('ask', (_e, target, text, raw) => {
   }
   const { url, error } = askLink(target, text, files, openCode.directory());
   if (!url) return error;
-  if (toChat && images.length) clipboard.writeImage(nativeImage.createFromBuffer(images[0]));
+  if (toChat && images.length) await clipboard.writeImage(nativeImage.createFromBuffer(images[0]));
   openLink(url);
   return toChat && images.length ? 'copied' : null;
 });
@@ -566,6 +644,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
     settings = createSettings(path.join(app.getPath('userData'), 'ustawienia.json'));
+    if (hasVoices(voiceDir())) voices = { phase: 'ready', progress: 100 };
+    voice = createVoice({ dir: voiceDir(), fork: (file, args) => utilityProcess.fork(file, args, { serviceName: 'Zwierzak Claude, głos' }) });
     anchor = loadAnchor();
     const cwd = path.join(app.getPath('userData'), 'rozmowa');
     fs.mkdirSync(cwd, { recursive: true });
@@ -599,6 +679,6 @@ if (!app.requestSingleInstanceLock()) {
       screen.on(ev, () => { if (!drag && !moving) place(); });
     }
   });
-  app.on('will-quit', () => chat?.stop());
+  app.on('will-quit', () => { chat?.stop(); voice?.close(); });
   app.on('window-all-closed', () => app.quit());
 }

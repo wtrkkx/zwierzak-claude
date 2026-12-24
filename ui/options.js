@@ -1,14 +1,19 @@
+const NEW_VOICES = [...[1, 2, 3, 4, 5].map((n) => ({ id: `glos:F${n}`, name: `Kobieta ${n}` })), ...[1, 2, 3, 4, 5].map((n) => ({ id: `glos:M${n}`, name: `Mężczyzna ${n}` }))];
 // Listy głosów i mikrofonów, wspólne dla szyby i launchera.
 const options = {
+  // Pobrane głosy działają bez Windows, więc są na początku listy.
+  downloaded: false,
   voices() {
     const name = (v) => v.name.replace(/^Microsoft /, '').replace(/ - .*/, '');
-    return speechSynthesis.getVoices().filter((v) => v.lang.startsWith('pl') && v.localService).map((v) => ({ id: v.name, name: name(v), voice: v }));
+    const system = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('pl') && v.localService).map((v) => ({ id: v.name, name: options.downloaded ? `${name(v)}, Windows` : name(v), voice: v }));
+    return options.downloaded ? [...NEW_VOICES, ...system] : system;
   },
   // Pusty wybór znaczy: Paulina, a gdy jej nie ma, pierwszy polski głos.
   voice(saved) {
     if (saved === 'off') return null;
     const all = options.voices();
-    return all.find((v) => v.id === saved) ?? all.find((v) => v.name === 'Paulina') ?? all[0] ?? null;
+    const system = all.filter((v) => v.voice);
+    return all.find((v) => v.id === saved) ?? system.find((v) => v.name.startsWith('Paulina')) ?? system[0] ?? null;
   },
   fillVoices(select, saved) {
     select.setOptions([...options.voices().map(({ id, name }) => ({ id, name })), { id: 'off', name: 'Nie czyta' }]);

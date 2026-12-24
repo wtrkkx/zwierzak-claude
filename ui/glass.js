@@ -15,18 +15,43 @@ const icon = (d) => {
   svg.append(path);
   return svg;
 };
-const ICONS = { completed: 'M5 12l5 5L19 7', in_progress: 'M9 6l6 6-6 6', pending: 'M12 12h.01', open: 'M8 16L17 7M9 7h8v8', hide: 'M7 7l10 10M17 7L7 17' };
+const ICONS = { completed: 'M5 12l5 5L19 7', in_progress: 'M9 6l6 6-6 6', pending: 'M12 12h.01', empty: 'M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z', open: 'M8 16L17 7M9 7h8v8', hide: 'M7 7l10 10M17 7L7 17' };
 
 // Ustawienia trzyma program, żeby launcher i szyba pokazywały to samo.
-const KEYS = ['who', 'voice', 'device', 'model', 'target'];
+const KEYS = ['who', 'voice', 'device', 'model', 'effort', 'target'];
 let settings;
 function showSettings(next) {
   settings = next;
-  for (const key of ['who', 'model', 'target']) $(key).value = settings[key];
+  for (const key of ['who', 'model', 'effort', 'target']) $(key).value = settings[key];
   options.fillVoices($('voice'), settings.voice);
-  $('model').hidden = settings.who !== 'pet';
-  $('target').hidden = settings.who !== 'app';
+  // Projekt zawsze otwiera się w aplikacji, a jej linki nie mają wyboru modelu.
+  $('model').hidden = $('effort').hidden = settings.who !== 'pet' || Boolean(settings.project);
+  $('target').hidden = settings.who !== 'app' || Boolean(settings.project);
+  showProjects();
 }
+const PICK = 'wybierz';
+let projects = [];
+const folderName = (id) => id.replace(/^folder:/, '').split(/[\\/]/).filter(Boolean).at(-1) ?? id;
+function showProjects() {
+  const { project } = settings;
+  const known = !project || projects.some((p) => p.id === project);
+  $('project').setOptions([{ id: '', name: 'Bez projektu' }, ...(known ? [] : [{ id: project, name: project.startsWith('folder:') ? folderName(project) : 'Projekt' }]), ...projects, { id: PICK, name: 'Wybierz folder' }]);
+  $('project').value = project;
+  $('text').placeholder = project ? `Napisz w: ${$('project').names[[ '', ...(known ? [] : [project]), ...projects.map((p) => p.id)].indexOf(project)]}` : 'Napisz lub powiedz';
+}
+async function loadProjects() {
+  projects = await api.projects();
+  if (!pick.open) showProjects();
+}
+$('project').onchange = async ({ target }) => {
+  if (target.value !== PICK) { api.set('project', target.value); return; }
+  $('project').value = settings.project;
+  picking = true;
+  await api.pickFolder();
+  picking = false;
+  keepUntil = Date.now() + 6000;
+  loadProjects();
+};
 const fillDevices = () => options.fillDevices($('device'), settings.device);
 for (const key of KEYS) $(key).onchange = (e) => {
   settings[key] = e.target.value;
@@ -151,6 +176,7 @@ api.onMode((mode) => {
 });
 $('write').onclick = () => {
   show(view === 'write' ? null : 'write');
+  if (view) loadProjects();
   if (view) $('text').focus();
 };
 $('list').onclick = () => show(view === 'list' ? null : 'list');
@@ -217,7 +243,7 @@ function report() {
 new ResizeObserver(report).observe($('pane'));
 
 // Rozmowa
-const NOTES = { empty: 'Najpierw coś napisz', long: 'Za długie, skróć tekst', one: 'Tylko jedno zdjęcie', photo: 'Zdjęcia tylko w aplikacji', offline: 'OpenCode nie działa', folder: 'Otwórz folder w OpenCode', copied: 'Zdjęcie wklej: Ctrl+V' };
+const NOTES = { empty: 'Najpierw coś napisz', long: 'Za długie, skróć tekst', one: 'Tylko jedno zdjęcie', photo: 'Zdjęcia tylko w aplikacji', offline: 'OpenCode nie działa', folder: 'Otwórz folder w OpenCode', copied: 'Zdjęcie wklej: Ctrl+V', paste: 'Wklej w projekcie: Ctrl+V', either: 'Tu albo tekst, albo zdjęcie', gone: 'Nie widzę tego projektu' };
 const ERRORS = {
   login: 'Zwierzak nie jest jeszcze zalogowany do Claude. Zaloguj się raz w przeglądarce i zapytaj ponownie',
   missing: 'Nie widzę programu Claude Code na tym komputerze. Otwórz aplikację Claude i spróbuj ponownie',
@@ -232,19 +258,25 @@ function phase(name) {
   api.voice(name);
 }
 function speak(text) {
-  const voice = options.voice(settings.voice)?.voice;
-  if (!voice || !text) { phase('idle'); return; }
-  const said = new SpeechSynthesisUtterance(text);
-  said.voice = voice;
-  said.lang = voice.lang;
-  said.onend = () => phase('idle');
-  said.onerror = () => phase('idle');
+  if (!text || !options.voice(settings.voice)) { phase('idle'); return; }
   phase('speaking');
-  speechSynthesis.speak(said);
+  speaker.say(text, settings.voice, () => phase('idle'));
 }
 function hush() {
-  speechSynthesis.cancel();
+  speaker.stop();
   api.chatStop();
+}
+// Pisana odpowiedź rysuje się najwyżej kilkanaście razy na sekundę.
+const tick = (done) => icon(done ? ICONS.completed : ICONS.empty);
+const isCommand = (text) => text.trim().startsWith('/');
+let drawing;
+function draw(text, final = false) {
+  clearTimeout(drawing);
+  drawing = null;
+  const usage = /^\/usage\b/.test(last.text.trim());
+  $('answer').className = '';
+  $('answer').replaceChildren(...rich.render(usage ? rich.usage(text) : rich.parse(text), tick));
+  $('answer').scrollTop = final && usage ? 0 : $('answer').scrollHeight;
 }
 let streaming = '';
 let last = { text: '', shots: [] };
@@ -252,10 +284,10 @@ async function submit(text) {
   note();
   if (!text.trim() && !shots.length) { note(NOTES.empty); return; }
   const images = await Promise.all(shots.map((s) => s.blob.arrayBuffer()));
-  if (settings.who === 'app') {
+  if (settings.who === 'app' || settings.project) {
     const error = await api.ask(settings.target, text, images);
     if (error) note(NOTES[error]);
-    if (error && error !== 'copied') return;
+    if (error && !['copied', 'paste'].includes(error)) return;
     $('text').value = '';
     setShots([]);
     keepUntil = Date.now() + 6000;
@@ -272,22 +304,22 @@ async function submit(text) {
   $('text').value = '';
   setShots([]);
   phase('thinking');
-  api.chat(text.trim(), settings.model, images);
+  api.chat(text.trim(), settings.model, images, settings.effort);
 }
 api.onChat(({ type, text, code }) => {
   if (type === 'delta') {
     streaming += text;
-    $('answer').className = '';
-    $('answer').textContent = streaming;
-    $('answer').scrollTop = $('answer').scrollHeight;
+    drawing ??= setTimeout(() => draw(streaming), 60);
     return;
   }
   if (type === 'done') {
-    $('answer').className = '';
-    $('answer').textContent = text;
-    speak(text);
+    draw(text, true);
+    if (isCommand(last.text)) phase('idle');
+    else speak(text);
     return;
   }
+  clearTimeout(drawing);
+  drawing = null;
   $('answer').className = 'wait';
   $('answer').textContent = ERRORS[code] ?? ERRORS.failed;
   $('login').hidden = code !== 'login';
@@ -309,10 +341,10 @@ document.addEventListener('keydown', (e) => {
   show(null);
   keepUntil = 0;
 });
-$('stop').onclick = () => { hush(); if (!streaming) $('answer').textContent = 'Przerwano'; phase('idle'); };
+$('stop').onclick = () => { hush(); if (drawing) draw(streaming); if (!streaming) $('answer').textContent = 'Przerwano'; phase('idle'); };
 $('again').onclick = () => { hush(); api.chatReset(); $('talk').hidden = true; phase('idle'); $('text').focus(); };
 $('login').onclick = () => api.login();
-api.onWrite(() => { show('write'); $('text').focus(); });
+api.onWrite(() => { show('write'); loadProjects(); $('text').focus(); });
 
 // Zdjęcia: z pliku, ze schowka albo przeciągnięte na szybę. Zmniejszane tutaj, bo większych Claude i tak nie widzi.
 const MAX_SHOTS = 5;
@@ -429,7 +461,7 @@ async function listen() {
       if (!text) { phase('idle'); return; }
       const all = [$('text').value.trim(), text].filter(Boolean).join(' ');
       $('text').value = all;
-      if (settings.who === 'pet') submit(all);
+      if (settings.who === 'pet' && !settings.project) submit(all);
       else { phase('idle'); $('text').focus(); }
     } catch {
       note('Nie udało się zapisać mowy');
@@ -457,7 +489,10 @@ $('mic').onclick = async () => {
 };
 
 (async () => {
-  $('model').setOptions(Object.entries(await api.models()).map(([id, name]) => ({ id, name })));
+  const { models, efforts } = await api.models();
+  const entries = (o) => Object.entries(o).map(([id, name]) => ({ id, name }));
+  $('model').setOptions(entries(models));
+  $('effort').setOptions(entries(efforts));
   api.onSettings((next) => { showSettings(next); fillDevices(); render(); });
   showSettings(await api.settings());
   fillDevices();
@@ -466,6 +501,8 @@ $('mic').onclick = async () => {
 
 // Ikona pojawia się tylko wtedy, gdy jest nowa wersja, i otwiera ustawienia z przyciskiem aktualizacji.
 function showUpdate(state) {
+  options.downloaded = state.voices.phase === 'ready';
+  if (settings) options.fillVoices($('voice'), settings.voice);
   const { phase, version } = state.update;
   $('update').hidden = !version || phase === 'working';
   $('update').title = `Nowa wersja ${version}`;

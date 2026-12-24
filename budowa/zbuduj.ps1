@@ -16,6 +16,8 @@ New-Item -ItemType Directory -Force $app | Out-Null
 foreach ($n in 'main.js', 'preload.js', 'package.json', 'ikona.ico', 'src', 'ui') { Copy-Item "$zrodlo\$n" $app -Recurse -Force }
 
 Copy-Item "$zrodlo\speech" $app -Recurse -Force
+. "$PSScriptRoot\glos.ps1"
+Copy-SilnikGlosu $zrodlo $app
 
 Add-Type -Path "$PSScriptRoot\instalator\Zasoby.cs"
 [Zasoby]::Ikona($exe, "$zrodlo\ikona.ico")

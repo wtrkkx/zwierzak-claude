@@ -222,6 +222,8 @@ public static class Zadania {
     for (int i = 0; i < files.Length; i++) { Kasuj(Wewnatrz(folder, files[i])); postep("Usuwam", (double)(i + 1) / files.Length); }
     Kasuj(Path.Combine(folder, ListaSilnika)); Kasuj(Path.Combine(folder, Lista));
     foreach (var d in Directory.GetDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Concat(new[] { folder })) if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+    // Glosy to ok. 400 MB, wiec znikaja zawsze, nawet gdy ustawienia zostaja.
+    var glosy = Path.Combine(Dane, "glosy"); if (Directory.Exists(glosy)) Directory.Delete(glosy, true);
     if (dane && Directory.Exists(Dane)) Directory.Delete(Dane, true);
     Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
   }

@@ -11,5 +11,8 @@
   "devDependencies": {
     "electron": "45.8.2"
   },
-  "repo": "wtrkkx/zwierzak-claude"
+  "repo": "wtrkkx/zwierzak-claude",
+  "dependencies": {
+    "onnxruntime-node": "1.31.1"
+  }
 }

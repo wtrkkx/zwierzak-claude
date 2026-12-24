@@ -2,14 +2,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const MODELS = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+const MODELS = { opus: 'Opus 5.6', sonnet: 'Sonnet 5.6', haiku: 'Haiku 5.5', fable: 'Fable 5.2' };
+const IDS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5', fable: 'claude-fable-5-2' };
+const EFFORTS = { low: 'Niski', medium: 'Średni', high: 'Wysoki', xhigh: 'Bardzo wysoki', max: 'Najwyższy' };
 const DEFAULT_MODEL = 'sonnet';
+const DEFAULT_EFFORT = 'medium';
 const KEEP_TURNS = 10;
 const IDLE_MS = 10 * 60 * 1000;
 const PERSONA = [
   'Jesteś Claude w postaci małego, pomarańczowego, pikselowego zwierzaka, który mieszka na pulpicie użytkownika.',
   'Odpowiadaj w języku użytkownika, ciepło i konkretnie, zwykle w jednym do trzech zdań.',
-  'Pisz zwykłym tekstem bez Markdownu i emoji, bo odpowiedź może być czytana na głos.',
+  'Zwykłą rozmowę prowadź zdaniami. Gdy odpowiedź ma budowę, pokaż ją prostym Markdownem: rzeczy do zrobienia jako „- [ ] krok” (zrobione „- [x]”), kolejność jako lista numerowana, porównanie jako tabela z najwyżej trzema krótkimi kolumnami, bo okienko jest wąskie, a udziały jako „- Nazwa: 45%”, z których powstają paski. Bez emoji.',
   'W tej rozmowie nie masz narzędzi ani dostępu do plików. Jeśli ktoś prosi o pracę na plikach, powiedz, że w ustawieniach zwierzaka można przełączyć wysyłanie do aplikacji Claude.',
 ].join(' ');
 
@@ -28,9 +31,9 @@ function findClaude(local = process.env.LOCALAPPDATA ?? '') {
   return dated.sort((a, b) => b.t - a.t)[0]?.f ?? null;
 }
 
-function claudeArgs(model, system) {
+function claudeArgs(model, system, effort) {
   return [
-    '-p', '--model', Object.hasOwn(MODELS, model) ? model : DEFAULT_MODEL,
+    '-p', '--model', IDS[Object.hasOwn(IDS, model) ? model : DEFAULT_MODEL], '--effort', Object.hasOwn(EFFORTS, effort) ? effort : DEFAULT_EFFORT,
     '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
     '--system-prompt', system,
     '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
@@ -67,18 +70,19 @@ function createChat({ spawn, find = findClaude, cwd, onEvent }) {
       onEvent({ type: 'error', code, text });
       return;
     }
-    turns = [...turns, { asked: me.asked, answered: text }].slice(-KEEP_TURNS);
+    // Polecenia, np. /usage, nie są częścią rozmowy.
+    if (!me.asked.startsWith('/')) turns = [...turns, { asked: me.asked, answered: text }].slice(-KEEP_TURNS);
     me.asked = null;
     idle = setTimeout(close, IDLE_MS);
     idle.unref?.();
     onEvent({ type: 'done', text });
   }
 
-  function open(model) {
+  function open(model, effort) {
     const exe = find();
     if (!exe) return null;
-    const p = spawn(exe, claudeArgs(model, system()), { cwd, env: cleanEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    const me = { process: p, model, asked: null };
+    const p = spawn(exe, claudeArgs(model, system(), effort), { cwd, env: cleanEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const me = { process: p, model, effort, asked: null };
     let rest = Buffer.alloc(0);
     p.stdout.on('data', (chunk) => {
       rest = Buffer.concat([rest, chunk]);
@@ -99,10 +103,10 @@ function createChat({ spawn, find = findClaude, cwd, onEvent }) {
     return me;
   }
 
-  function send(text, model, images = []) {
+  function send(text, model, images = [], effort = DEFAULT_EFFORT) {
     clearTimeout(idle);
-    if (live && (live.asked || live.model !== model)) close();
-    live ??= open(model);
+    if (live && (live.asked || live.model !== model || live.effort !== effort)) close();
+    live ??= open(model, effort);
     if (!live) {
       onEvent({ type: 'error', code: 'missing', text: '' });
       return;
@@ -116,4 +120,4 @@ function createChat({ spawn, find = findClaude, cwd, onEvent }) {
   return { send, stop: close, reset: () => { close(); turns = []; } };
 }
 
-module.exports = { MODELS, cleanEnv, findClaude, claudeArgs, createChat };
+module.exports = { MODELS, IDS, EFFORTS, cleanEnv, findClaude, claudeArgs, createChat };

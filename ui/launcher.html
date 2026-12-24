@@ -38,8 +38,11 @@
     <h2 id="h-talk">Rozmowa</h2>
     <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja</option></pick-list></label>
     <label id="model-row">Model <pick-list id="model"></pick-list></label>
+    <label id="effort-row">Wysiłek <pick-list id="effort"></pick-list></label>
     <label id="target-row">Otwieraj w <pick-list id="target"><option value="chat">Czat</option><option value="code">Code</option><option value="opencode">OpenCode</option></pick-list></label>
     <label>Czyta na głos <pick-list id="voice"></pick-list></label>
+    <div class="line"><span id="voices" class="quiet" aria-live="polite"></span><span class="pair"><button id="try" class="text-button">Posłuchaj</button><button id="voices-get" class="text-button"></button></span></div>
+    <div id="license-row" class="line small"><span class="quiet">Pobierając, zgadzasz się na licencję OpenRAIL-M</span><button id="license" class="text-button">Czytaj</button></div>
     <label>Mikrofon <pick-list id="device"></pick-list></label>
     <div id="account-row" class="line"><span id="account">Sprawdzam konto Claude</span><button id="login" class="text-button" hidden>Zaloguj się</button></div>
   </section>
@@ -47,6 +50,7 @@
 <script src="mascot.js"></script>
 <script src="pick.js"></script>
 <script src="options.js"></script>
+<script src="speaker.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>

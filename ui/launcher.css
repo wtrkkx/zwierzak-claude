@@ -37,3 +37,5 @@ input[type="checkbox"]:checked { background: rgb(237 237 237 / .4); }
 input[type="checkbox"]:checked::before { transform: translateX(16px); background: #fff; }
 input:disabled { opacity: .4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.pair { display: flex; gap: 16px; }
+.small { height: 24px; font-size: 12px; }

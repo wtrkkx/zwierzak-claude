@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { cleanEnv, claudeArgs, createChat, MODELS } = require('../src/claude');
+const { cleanEnv, claudeArgs, createChat, IDS } = require('../src/claude');
 
 function fake() {
   const started = [];
@@ -23,12 +23,14 @@ function fake() {
 const delta = (text) => ({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
 
 test('rozmowa nie ma narzędzi ani ustawień z komputera', () => {
-  const a = claudeArgs('opus', 'S');
+  const a = claudeArgs('opus', 'S', 'xhigh');
   assert.equal(a[a.indexOf('--tools') + 1], '');
   assert.equal(a[a.indexOf('--setting-sources') + 1], '');
   assert.ok(a.includes('--strict-mcp-config') && a.includes('--no-session-persistence'));
-  assert.equal(a[a.indexOf('--model') + 1], 'opus');
-  assert.ok(claudeArgs('--zly', 'S').includes(Object.keys(MODELS)[1]));
+  assert.equal(a[a.indexOf('--model') + 1], 'claude-opus-5-6');
+  assert.equal(a[a.indexOf('--effort') + 1], 'xhigh');
+  const bad = claudeArgs('--zly', 'S', '--zly');
+  assert.ok(bad.includes(IDS.sonnet) && bad.includes('medium') && !bad.includes('--zly'));
 });
 
 test('nie przekazuje kluczy z otoczenia', () => {
@@ -86,4 +88,17 @@ test('zdjęcia idą przed tekstem, a sam obraz wystarczy', () => {
   started[0].say({ type: 'result', is_error: false, result: 'Kot' });
   chat.send('', 'haiku', [Buffer.from('ab')]);
   assert.equal(started[0].sent[1].message.content.length, 1);
+});
+
+test('zmiana wysiłku otwiera nowy proces, a polecenia nie wchodzą do rozmowy', () => {
+  const { chat, started } = fake();
+  chat.send('/usage', 'haiku', [], 'low');
+  started[0].say({ type: 'result', is_error: false, result: 'Current session: 5% used' });
+  chat.send('Hej', 'haiku', [], 'low');
+  assert.equal(started.length, 1);
+  started[0].say({ type: 'result', is_error: false, result: 'Hej!' });
+  chat.send('Pomyśl', 'haiku', [], 'max');
+  assert.equal(started.length, 2);
+  const system = started[1].args[started[1].args.indexOf('--system-prompt') + 1];
+  assert.ok(system.includes('Hej!') && !system.includes('Current session'));
 });
