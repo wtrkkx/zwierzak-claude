@@ -2,8 +2,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Aktualizacja to instalator z najnowszego wydania na GitHubie. Uruchamia się tylko po kliknięciu i tylko wtedy,
-// gdy plik ma tę samą sumę kontrolną, którą podaje GitHub.
+// Aktualizacja to instalator z najnowszego wydania na GitHubie. Uruchamia się tylko wtedy, gdy plik ma tę samą
+// sumę kontrolną, którą podaje GitHub: po kliknięciu albo sam, jeśli włączone są automatyczne aktualizacje.
 const ASSET = 'Zwierzak-Claude-Instalator.exe';
 const MAX = 60 * 1024 * 1024;
 const NUMBER = /^v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/;
@@ -44,4 +44,16 @@ async function downloadUpdate(fetch, update, dir) {
   return file;
 }
 
-module.exports = { ASSET, newer, pickUpdate, checkUpdate, downloadUpdate };
+const FRESH_MS = 2 * 60 * 1000;
+const AWAY_S = 60;
+const RETRY_MS = 24 * 60 * 60 * 1000;
+
+// Sam aktualizuje się zaraz po starcie albo gdy nikt nie dotyka komputera, żeby nie przeszkadzać w grze ani w rozmowie.
+// Tę samą wersję próbuje raz na dobę, więc nieudana aktualizacja nie zapętli się po ponownym uruchomieniu.
+function mayInstall({ auto, version, tried, busy, uptime, away, now }) {
+  if (!auto || !version || busy) return false;
+  if (tried?.version === version && now - tried.at < RETRY_MS) return false;
+  return uptime < FRESH_MS || away >= AWAY_S;
+}
+
+module.exports = { mayInstall, ASSET, newer, pickUpdate, checkUpdate, downloadUpdate };

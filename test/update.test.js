@@ -44,3 +44,15 @@ test('zapisuje instalator tylko z dobrą sumą kontrolną', async (t) => {
   assert.equal(fs.existsSync(dir), false);
   assert.deepEqual(fs.readFileSync(await downloadUpdate(async () => new Response(body), update, dir)), body);
 });
+
+test('sam aktualizuje się tylko wtedy, gdy nikomu nie przeszkadza', () => {
+  const { mayInstall } = require('../src/update');
+  const day = 24 * 60 * 60 * 1000;
+  const o = { auto: true, version: '2.0.0', tried: null, busy: false, uptime: 5 * 60 * 1000, away: 90, now: 10 * day };
+  assert.equal(mayInstall(o), true);
+  assert.equal(mayInstall({ ...o, away: 5 }), false);
+  assert.equal(mayInstall({ ...o, away: 0, uptime: 20000 }), true);
+  for (const bad of [{ auto: false }, { busy: true }, { version: null }, { tried: { version: '2.0.0', at: o.now - day / 2 } }]) assert.equal(mayInstall({ ...o, ...bad }), false, JSON.stringify(bad));
+  assert.equal(mayInstall({ ...o, tried: { version: '2.0.0', at: o.now - day } }), true);
+  assert.equal(mayInstall({ ...o, tried: { version: '1.9.0', at: o.now } }), true);
+});

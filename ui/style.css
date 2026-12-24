@@ -76,4 +76,4 @@ button:focus-visible { outline: 2px solid #f0997b; outline-offset: 2px; }
 @keyframes dangle { 50% { transform: rotate(5deg); } }
 @keyframes twinkle { 50% { transform: translateX(1px); } }
 @keyframes breathe { 50% { transform: scaleY(.94); } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+[data-still] * { animation: none !important; }

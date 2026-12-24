@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,7 +15,7 @@ const { cleanImages, saveImages } = require('./src/images');
 const { serviceDir, openCodeLink, createOpenCode } = require('./src/opencode');
 const { chooseLook, moodFor } = require('./src/look');
 const { createSettings } = require('./src/settings');
-const { checkUpdate, downloadUpdate } = require('./src/update');
+const { checkUpdate, downloadUpdate, mayInstall } = require('./src/update');
 
 const NEW_SESSION = 'claude://code/new';
 const NEW_OPENCODE = 'opencode://new-session';
@@ -31,6 +31,8 @@ const PEEK_MS = 12000;
 const MAX_WAV = 3 * 1024 * 1024;
 const STAGE_LIMIT_MS = 20000;
 const UPDATE_MS = 6 * 60 * 60 * 1000;
+const AUTO_MS = 15 * 1000;
+const CHAT_MS = 10 * 60 * 1000;
 const REPO = require('./package.json').repo;
 // Tyle ramki wokół szkła zakrywa jego rogi. Windows zaokrągla je tylko o 8 px, a szyba ma 18.
 const BEZEL = 3;
@@ -62,6 +64,7 @@ let view = { mood: 'sleep', items: [] };
 let live = [];
 let look = 'claude';
 let chat;
+let lastChat = -Infinity;
 // faza: idle, checking, latest, ready, working, failed
 let update = { phase: 'idle', found: null };
 const read = createReader(SESSIONS_DIR);
@@ -121,7 +124,7 @@ function refresh(force = false) {
   if (done.some((id) => !doneIds.has(id))) peekUntil = Date.now() + PEEK_MS;
   doneIds = new Set(done);
   const key = JSON.stringify(view);
-  if (force || key !== lastView) win.webContents.send('view', { ...view, dances: settings.all().dances });
+  if (force || key !== lastView) win.webContents.send('view', { ...view, dances: settings.all().dances, still: !settings.all().motion });
   lastView = key;
   sendSessions();
 }
@@ -287,6 +290,26 @@ async function installUpdate() {
   }
 }
 
+const triedFile = () => path.join(app.getPath('userData'), 'aktualizacja.json');
+function autoUpdate() {
+  if (update.phase !== 'ready') return;
+  let tried = null;
+  try {
+    tried = JSON.parse(fs.readFileSync(triedFile(), 'utf8'));
+  } catch {}
+  const { version } = update.found;
+  const now = Date.now();
+  const busy = Boolean(drag) || moving || pinned || mode === 'full' || Boolean(launcher && !launcher.isDestroyed()) || now - lastChat < CHAT_MS;
+  if (!mayInstall({ auto: settings.all().autoUpdate, version, tried, busy, uptime: process.uptime() * 1000, away: powerMonitor.getSystemIdleTime(), now })) return;
+  try {
+    fs.writeFileSync(triedFile(), JSON.stringify({ version, at: now }));
+  } catch (e) {
+    console.error('Nie zapisano próby aktualizacji:', e.message);
+    return;
+  }
+  installUpdate();
+}
+
 function openLauncher() {
   if (launcher && !launcher.isDestroyed()) {
     if (launcher.isMinimized()) launcher.restore();
@@ -374,7 +397,8 @@ async function stopDrag() {
   const { samples, home } = drag;
   drag = null;
   const v = velocity(samples, Date.now());
-  const thrown = systemPreferences.getAnimationSettings().prefersReducedMotion ? 'drop' : classify(v);
+  // O ruchu decyduje ustawienie zwierzaka, a nie Windows: wyłączone animacje systemu blokowały rzucanie.
+  const thrown = settings.all().motion ? classify(v) : 'drop';
   const kind = thrown === 'splat' && !settings.all().splat ? 'slide' : thrown;
   moving = true;
   try {
@@ -429,6 +453,7 @@ ipcMain.on('pin', (_e, on) => { pinned = Boolean(on); });
 ipcMain.on('voice', (_e, phase) => win.webContents.send('voice', phase));
 ipcMain.on('chat', (_e, text, model, raw) => {
   const images = cleanImages(raw);
+  lastChat = Date.now();
   if (text || images.length) chat.send(text, model, images);
 });
 ipcMain.on('chat-stop', () => chat.stop());
@@ -555,6 +580,7 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(keepOnTop, KEEP_MS);
     setTimeout(lookForUpdate, 15000);
     setInterval(lookForUpdate, UPDATE_MS);
+    setInterval(autoUpdate, AUTO_MS);
     for (const ev of ['display-removed', 'display-added', 'display-metrics-changed']) {
       screen.on(ev, () => { if (!drag && !moving) place(); });
     }

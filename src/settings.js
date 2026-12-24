@@ -16,6 +16,8 @@ const RULES = {
   peek: [true, flag],
   dances: [true, flag],
   splat: [true, flag],
+  motion: [true, flag],
+  autoUpdate: [true, flag],
 };
 const DEFAULTS = Object.fromEntries(Object.entries(RULES).map(([k, [value]]) => [k, value]));
 const valid = (key, value) => Object.hasOwn(RULES, key) && RULES[key][1](value);

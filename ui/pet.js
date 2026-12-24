@@ -14,6 +14,7 @@ api.onView((next) => {
   const finished = next.mood === 'done' && view.mood !== 'done';
   view = next;
   document.body.dataset.mood = view.mood;
+  document.body.toggleAttribute('data-still', view.still);
   change(view.look);
   renderFace();
   if (finished && next.dances) dance();
@@ -23,7 +24,7 @@ api.onView((next) => {
 let changing = false;
 function change(look) {
   if (!look || changing || look === document.body.dataset.look) return;
-  if (calm.matches) { wear(look); return; }
+  if (still()) { wear(look); return; }
   changing = true;
   const down = [{ transform: 'none' }, { transform: 'translateY(38px) scale(1.25, .1)' }];
   const old = $('pet').firstElementChild;
@@ -39,7 +40,7 @@ const VOICE_FACES = { listening: 'wide', thinking: 'open', writing: 'open', spea
 const MOOD_FACES = { sleep: 'closed', done: 'happy' };
 const OUCH = ['Au!', 'Ej!', 'Ała!', 'Za co?!', 'No weź!'];
 const HEART = 'M1 0h2v1h2V0h2v1h1v3H7v1H6v1H5v1H3V6H2V5H1V4H0V1h1z';
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const still = () => document.body.hasAttribute('data-still');
 const react = reactions.createReactions();
 let awakeUntil = 0;
 let blinking = false;
@@ -83,7 +84,7 @@ function heart() {
 }
 
 function squash(frames, duration) {
-  if (!calm.matches) $('pet').firstElementChild.animate(frames, { duration, easing: 'ease-out' });
+  if (!still()) $('pet').firstElementChild.animate(frames, { duration, easing: 'ease-out' });
 }
 
 // Odskakuje w stronę przeciwną do tej, z której dostał.
@@ -177,7 +178,7 @@ let danceTimer;
 function dance(name) {
   const names = Object.keys(dances.DANCES);
   const pick = dances.DANCES[name] ? name : names[Math.floor(Math.random() * names.length)];
-  if (calm.matches || react.current(performance.now()) || pressed) return;
+  if (still() || react.current(performance.now()) || pressed) return;
   const start = performance.now();
   react.dance(start, dances.danceMs(pick));
   renderFace();

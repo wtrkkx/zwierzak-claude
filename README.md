@@ -16,7 +16,7 @@ To nieoficjalny program fanowski, niezwiązany z firmami Anthropic i Anomaly ani
 - Gdy pracuje OpenCode (od wersji 2), zamienia się w drugiego zwierzaka z logo OpenCode
 - Daje znać, gdy sesja czeka na zgodę albo skończyła
 - Rozpoznaje mowę na komputerze, bez wysyłania nagrań (Whisper, pobiera się osobno, ok. 550 MB)
-- Sam sprawdza, czy jest nowa wersja, a instaluje ją dopiero po kliknięciu
+- Sam się aktualizuje, gdy nikt nie używa komputera (można to wyłączyć w ustawieniach)
 
 Do rozmowy potrzebuje aplikacji Claude i własnego konta.
 

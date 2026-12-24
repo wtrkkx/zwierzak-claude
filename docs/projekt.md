@@ -90,3 +90,6 @@ w aplikacji. Bez głosu i bez autostartu.
   niej od razu zaczyna sesję w ostatnio używanym folderze.
 - Wygląd wybiera `src/look.js`: czekanie, potem praca, potem gotowe. Oba rysunki są w `ui/mascot.js` i mają te same klasy. Drugi to znak
   OpenCode w oryginalnych proporcjach (`packages/identity/mark.svg`) z rękami, nogami i oczami. Nie wolno sugerować, że to produkt Anomaly.
+- Automatyczne aktualizacje (`mayInstall` w `src/update.js`): do 2 minut po starcie albo po minucie bez ruchu przy komputerze, nigdy w trakcie
+  rozmowy ani przy otwartych ustawieniach. Jedna wersja jest próbowana raz na dobę (`aktualizacja.json` w danych programu).
+- O animacjach zwierzaka decyduje ustawienie `motion`, a nie Windows, bo wyłączone animacje systemu blokowały rzucanie.
