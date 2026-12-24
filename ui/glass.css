@@ -42,6 +42,13 @@ body[data-drop] #pane { background: rgb(60 60 63 / .72); }
 
 /* Sesja */
 #recent { padding: 8px; }
+#recent-list { max-height: 360px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
+#finder { display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 4px; padding: 0 12px; border-radius: 10px; background: var(--raised); color: var(--muted); }
+#finder:focus-within { outline: 2px solid var(--clay); outline-offset: -2px; }
+#finder svg { flex: none; width: 16px; height: 16px; }
+#find { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--text); user-select: text; }
+#find::placeholder { color: var(--muted); }
+#recent-list .more .title { font-weight: 400; color: var(--soft); }
 #sessions { padding: 8px 8px 0; max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(237 237 237 / .25) transparent; }
 .session { border-radius: 10px; }
 .row { display: flex; align-items: center; height: 36px; }

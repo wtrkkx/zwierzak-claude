@@ -10,7 +10,11 @@ const CACHE = path.join('IndexedDB', 'https_claude.ai_0.indexeddb.blob');
 const MAX_BYTES = 32 * 1024 * 1024;
 const NEWEST_BLOBS = 8;
 
+// Bez identyfikatora aplikacja otwiera listę wszystkich czatów.
+const ALL_CHATS = 'claude://claude.ai/chat/';
+
 function recentLink(kind, id) {
+  if (kind === 'all') return ALL_CHATS;
   if (kind === 'code') return sessionLink(id);
   if (!UUID.test(id ?? '')) return null;
   return { chat: `claude://claude.ai/chat/${id}`, project: `claude://claude.ai/project/${id}` }[kind] ?? null;
@@ -129,15 +133,21 @@ async function dataDirs(env) {
 const OWN = /[\\/](scratch-workspaces|claude-code-worktrees|\.claude[\\/]worktrees)[\\/]/i;
 
 function createRecents(env = process.env) {
+  const parsed = new Map();
   let cached = { key: '', value: { chats: [], projects: [] } };
 
   // Plik zmienia się też bez rozmowy, więc jego data jest zawsze późniejsza niż ostatnia aktywność i pozwala skończyć wcześniej.
   async function code(files, count, folders = new Set()) {
     const items = [];
-    for (const { file, mtimeMs } of files) {
+    for (const { file, mtimeMs, size } of files) {
       if (items.length >= count && newest(items)[count - 1].at > mtimeMs) break;
       try {
-        const raw = JSON.parse(await fs.readFile(file, 'utf8'));
+        const stamp = `${mtimeMs}:${size}`;
+        if (parsed.get(file)?.stamp !== stamp) {
+          const { isArchived, sessionId, title, lastActivityAt, createdAt, originCwd, cwd } = JSON.parse(await fs.readFile(file, 'utf8'));
+          parsed.set(file, { stamp, raw: { isArchived, sessionId, title, lastActivityAt, createdAt, originCwd, cwd } });
+        }
+        const { raw } = parsed.get(file);
         const item = raw.isArchived ? null : toItem('code', raw.sessionId, raw.title, raw.lastActivityAt ?? raw.createdAt);
         const folder = raw.originCwd ?? raw.cwd;
         if (item && typeof folder === 'string' && !OWN.test(folder)) folders.add(folder);

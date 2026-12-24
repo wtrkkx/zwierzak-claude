@@ -10,7 +10,10 @@
 <body data-mode="hidden">
 <main id="pane">
   <section id="sessions" aria-label="Sesje"></section>
-  <section id="recent" aria-label="Ostatnie sesje" hidden></section>
+  <section id="recent" aria-label="Ostatnie sesje" hidden>
+    <label id="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="find" type="text" placeholder="Szukaj czatu lub projektu" aria-label="Szukaj czatu lub projektu" autocomplete="off" spellcheck="false" maxlength="100"></label>
+    <div id="recent-list"></div>
+  </section>
   <section id="talk" class="write-only" aria-label="Rozmowa" hidden>
     <p id="asked"></p>
     <div id="answer" aria-live="polite"></div>
@@ -74,6 +77,7 @@
 <script src="options.js"></script>
 <script src="speaker.js"></script>
 <script src="rich.js"></script>
+<script src="find.js"></script>
 <script src="sound.js"></script>
 <script src="glass.js"></script>
 </body>

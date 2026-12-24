@@ -489,6 +489,10 @@ ipcMain.handle('recents', async () => {
   const now = new Map(view.items.map((i) => [i.id, i]));
   return { ...found, sessions: found.sessions.map((s) => ({ ...s, state: now.get(s.id)?.state ?? null, reason: now.get(s.id)?.reason ?? null })) };
 });
+ipcMain.handle('everything', async () => {
+  const { sessions, projects } = await recents.read({ withChats: settings.all().chats, count: 1000, projectCount: 200 });
+  return [...sessions, ...projects];
+});
 ipcMain.on('open-recent', (_e, kind, id) => {
   const url = recentLink(kind, id);
   if (!url) return;

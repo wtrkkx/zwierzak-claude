@@ -14,7 +14,7 @@ To nieoficjalny program fanowski, niezwiązany z firmami Anthropic i Anomaly ani
 
 - Po najechaniu pokazuje małe menu: napisz, mów, checklista, ostatnie sesje
 - Gdy pracuje OpenCode (od wersji 2), zamienia się w drugiego zwierzaka z logo OpenCode
-- Strzałka pokazuje 5 ostatnich sesji i czatów z aplikacji Claude oraz projekty, a kliknięcie je otwiera. Nazwy czyta z plików aplikacji na tym komputerze i nigdzie ich nie wysyła (czaty i projekty można wyłączyć w ustawieniach)
+- Strzałka pokazuje 5 ostatnich sesji i czatów z aplikacji Claude oraz projekty, a kliknięcie je otwiera. Nad listą jest wyszukiwarka wszystkich sesji Code oraz czatów i projektów, które aplikacja trzyma na dysku (zwykle 30 ostatnich czatów). Nazwy czyta z plików aplikacji na tym komputerze i nigdzie ich nie wysyła (czaty i projekty można wyłączyć w ustawieniach)
 - Daje znać, gdy sesja czeka na zgodę albo skończyła
 - Odpowiada na modelach Opus 5.6, Sonnet 5.6, Haiku 5.5 i Fable 5.2 z wybranym wysiłkiem, a plany, porównania i `/usage` pokazuje jako checklisty, tabele i paski
 - Wysyła wiadomość do wybranego folderu (nowa sesja Code) albo projektu z czatu (tekst czeka w schowku, bo link do projektu go nie przyjmuje)

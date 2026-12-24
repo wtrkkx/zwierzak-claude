@@ -197,26 +197,56 @@ function recentRow(item) {
   const row = el('div', `row ${item.state ?? ''}`);
   const name = el('button', 'name');
   name.title = item.title;
-  const meta = item.kind === 'project' ? ago(item.at) : `${KINDS[item.kind]}, ${item.state ? stateText(item).toLowerCase() : ago(item.at)}`;
+  const meta = item.kind === 'project' ? (searching() ? `Projekt, ${ago(item.at)}` : ago(item.at)) : `${KINDS[item.kind]}, ${item.state ? stateText(item).toLowerCase() : ago(item.at)}`;
   name.append(el('span', 'title', item.title), el('span', 'state', meta));
-  name.onclick = () => { api.openRecent(item.kind, item.id); show(null); };
+  name.onclick = () => { api.openRecent(item.kind, item.id); $('find').value = ''; show(null); };
   row.append(name);
   return row;
 }
-async function loadRecents() {
-  if (view !== 'recents' || document.body.dataset.mode !== 'full') return;
-  const { sessions: found, projects } = await api.recents();
-  const rows = found.length ? found.map(recentRow) : [el('p', 'none', 'Nie widzę sesji aplikacji Claude')];
-  if (projects.length) rows.push(el('h2', '', 'Projekty'), ...projects.map(recentRow));
+const searching = () => Boolean($('find').value.trim());
+let everything = [];
+function showRecents(rows) {
   const next = rows.map((r) => r.outerHTML).join('');
   if (next === lastRecent) return;
   lastRecent = next;
-  $('recent').replaceChildren(...rows);
+  $('recent-list').replaceChildren(...rows);
   report();
 }
+function showFound() {
+  const found = finder.find(everything, $('find').value);
+  const rows = found.map(recentRow);
+  if (!found.length) rows.push(el('p', 'none', settings.chats ? 'Nie ma tego wśród ostatnich czatów i sesji' : 'Czaty i projekty są wyłączone w ustawieniach'));
+  // Aplikacja trzyma na dysku tylko ostatnie czaty, więc starsze da się znaleźć dopiero w niej.
+  const more = recentRow({ kind: 'all', id: '', title: 'Pokaż wszystkie czaty', at: 0 });
+  more.classList.add('more');
+  more.querySelector('.state').textContent = 'W aplikacji';
+  rows.push(more);
+  showRecents(rows);
+}
+async function loadRecents() {
+  if (view !== 'recents' || document.body.dataset.mode !== 'full') return;
+  if (searching()) { everything = await api.everything(); if (searching()) showFound(); return; }
+  const { sessions: found, projects } = await api.recents();
+  if (searching()) return;
+  const rows = found.length ? found.map(recentRow) : [el('p', 'none', 'Nie widzę sesji aplikacji Claude')];
+  if (projects.length) rows.push(el('h2', '', 'Projekty'), ...projects.map(recentRow));
+  showRecents(rows);
+}
+$('find').oninput = () => (searching() && everything.length ? showFound() : loadRecents());
+$('find').onfocus = async () => { everything = await api.everything(); };
+$('recent').onkeydown = (e) => {
+  const names = [...document.querySelectorAll('#recent-list .name')];
+  const at = names.indexOf(document.activeElement);
+  if (e.key === 'Enter' && e.target === $('find')) { if (searching()) names[0]?.click(); }
+  else if (e.key === 'ArrowDown') (names[at + 1] ?? names.at(-1))?.focus();
+  else if (e.key === 'ArrowUp') (at > 0 ? names[at - 1] : $('find')).focus();
+  else return;
+  e.preventDefault();
+};
 setInterval(loadRecents, RECENT_MS);
 $('recents').onclick = async () => {
   if (view === 'recents') { show(null); return; }
+  $('find').value = '';
   show('recents');
   await loadRecents();
 };
@@ -226,7 +256,7 @@ let busy = false;
 let keepUntil = 0;
 let lastPin = false;
 function pin() {
-  const typing = pick.open || (document.hasFocus() && document.activeElement?.closest('#text, pick-list'));
+  const typing = pick.open || (document.hasFocus() && document.activeElement?.closest('#text, #find, pick-list'));
   const on = Boolean(typing) || busy || picking || shots.length > 0 || Boolean($('text').value.trim()) || Date.now() < keepUntil;
   if (on === lastPin) return;
   lastPin = on;
@@ -337,6 +367,7 @@ document.addEventListener('keydown', (e) => {
   recording?.cancel();
   document.activeElement?.blur();
   $('text').value = '';
+  $('find').value = '';
   setShots([]);
   show(null);
   keepUntil = 0;

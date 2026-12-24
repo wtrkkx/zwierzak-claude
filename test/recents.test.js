@@ -80,6 +80,7 @@ test('nie miesza kont i znosi brak albo uszkodzenie danych', async () => {
 test('linki powstają tylko ze sprawdzonych identyfikatorów', () => {
   assert.equal(recentLink('chat', id(1)), `claude://claude.ai/chat/${id(1)}`);
   assert.equal(recentLink('project', id(1)), `claude://claude.ai/project/${id(1)}`);
+  assert.equal(recentLink('all', 'cokolwiek'), 'claude://claude.ai/chat/');
   assert.match(recentLink('code', `local_${id(1)}`), /^claude:\/\//);
   for (const [kind, bad] of [['chat', '../settings'], ['chat', `local_${id(1)}`], ['inne', id(1)], ['chat', undefined], ['code', id(1)]]) assert.equal(recentLink(kind, bad), null);
 });
