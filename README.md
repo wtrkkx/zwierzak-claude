@@ -4,6 +4,8 @@ Mała maskotka na pulpit Windows 11. Pokazuje, co robią sesje Claude Code, prze
 
 **[Pobierz instalator](../../releases/latest/download/Zwierzak-Claude-Instalator.exe)** (ok. 4 MB, resztę pobiera podczas instalacji)
 
+![Instalator zwierzaka](docs/instalator.png)
+
 To nieoficjalny program fanowski, niezwiązany z firmą Anthropic. Claude i maskotka Claude Code należą do Anthropic.
 
 ## Co potrafi

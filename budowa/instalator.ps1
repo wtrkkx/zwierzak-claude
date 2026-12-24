@@ -5,7 +5,7 @@ $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $src = "$PSScriptRoot\instalator"
 function Invoke-Csc([string]$Out, [string[]]$More) {
   $refs = 'System.dll', 'System.Core.dll', 'Microsoft.CSharp.dll', 'System.Xaml.dll', 'System.IO.Compression.dll', 'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll' | ForEach-Object { "/r:$net\$_" }
-  & "$net\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$PSScriptRoot\..\ikona.ico" "/win32manifest:$src\app.manifest" "/resource:$src\okno.xaml,okno.xaml" $refs $More "$tmp\Silnik.cs" "$src\Zasoby.cs" "$src\Zadania.cs" "$src\Okno.cs" "$src\Podglad.cs"
+  & "$net\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$PSScriptRoot\..\ikona.ico" "/win32manifest:$src\app.manifest" "/resource:$src\okno.xaml,okno.xaml" "/resource:$src\scena.png,scena.png" "/resource:$src\scena-szara.png,scena-szara.png" $refs $More "$tmp\Silnik.cs" "$src\Zasoby.cs" "$src\Zadania.cs" "$src\Okno.cs" "$src\WybierzFolder.cs" "$src\Podglad.cs"
   if ($LASTEXITCODE) { throw 'Kompilacja sie nie udala' }
 }
 $tmp = Join-Path $env:TEMP "zwierzak-budowa-$PID"

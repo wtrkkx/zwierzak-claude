@@ -80,3 +80,6 @@ w aplikacji. Bez głosu i bez autostartu.
   Robi to, zanim cokolwiek zmieni, a przy aktualizacji pomija, gdy wersja silnika jest ta sama (`silnik.txt`).
 - Aktualizacje: `src/update.js` pyta GitHub o najnowsze wydanie 15 s po starcie i co 6 godzin (repo: `repo` w `package.json`).
   Po kliknięciu pobiera instalator, porównuje sumę SHA-256 z podaną przez GitHub i uruchamia go z `/aktualizuj`.
+- Okno instalatora ma układ z instalatora VoltPatcha: obraz jest paskiem postępu, a linia dzieli szare „przed” od kolorowego „po”.
+  Scenę rysuje `budowa/instalator/scena.js` (dwa małe PNG), a zwierzaka i ruch `Okno.cs`. Podgląd ekranów: `instalator.ps1 -Podglad folder`.
+- Folder instalacji można zmienić tylko przy pierwszej instalacji. Zawsze powstaje w nim podfolder `Zwierzak Claude`.
