@@ -43,7 +43,6 @@ w aplikacji. Bez głosu i bez autostartu.
 - Płynność: przesuwanie okna dawało ok. 32 kl./s, dlatego rzut i kraba rysuje nieruchoma warstwa
   na cały ekran (`ui/stage.*`), widoczna tylko w trakcie. Zmierzone: 3,6 ms na klatkę przy 280 Hz.
 - Tańce (`ui/dances.js`): po skończonej pracy i z menu. Uderzenie je przerywa.
-- Przy wyłączonych animacjach Windows rzutów i tańców nie ma.
 - Własne okienko do pisania (`ui/`, `src/ask.js`) otwiera czat albo Code z gotowym tekstem.
   Nie sprawdzono na żywo, czy Claude tylko wpisuje tekst, czy go wysyła. Tekst mieści się do ok. 2000 znaków linku.
 - Szyba to osobne okno z rozmyciem Windows (`backgroundMaterial: 'acrylic'`). Musi być nieprzezroczyste
@@ -93,3 +92,6 @@ w aplikacji. Bez głosu i bez autostartu.
 - Automatyczne aktualizacje (`mayInstall` w `src/update.js`): do 2 minut po starcie albo po minucie bez ruchu przy komputerze, nigdy w trakcie
   rozmowy ani przy otwartych ustawieniach. Jedna wersja jest próbowana raz na dobę (`aktualizacja.json` w danych programu).
 - O animacjach zwierzaka decyduje ustawienie `motion`, a nie Windows, bo wyłączone animacje systemu blokowały rzucanie.
+- Strzałka w menu: `src/recents.js` czyta `claude-code-sessions/*/*/local_*.json` i podręczną listę czatów oraz projektów z IndexedDB
+  aplikacji Claude (najwyżej 30 ostatnich czatów, format nieudokumentowany). Tylko odczyt, tylko nazwa, data i identyfikator, tylko
+  przy otwartej liście. Gdy aplikacja zmieni format, zostają same sesje Code. Danych logowania zwierzak nie otwiera.

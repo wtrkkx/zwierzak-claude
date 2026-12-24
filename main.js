@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createReader, createTracker, sessionLink } = require('./src/sessions');
+const { createRecents, recentLink } = require('./src/recents');
 const { createChecklists } = require('./src/checklist');
 const { createPanel } = require('./src/panel');
 const { WIN, PET, GLASS_W, defaultAnchor, clampAnchor, windowAt, glassAt } = require('./src/placement');
@@ -72,6 +73,7 @@ const openCode = createOpenCode({ dir: OPENCODE_DIR, fetch: (...args) => fetch(.
 const tracker = createTracker();
 const checklists = createChecklists(PROJECTS_DIR);
 const panel = createPanel();
+const recents = createRecents();
 const positionFile = () => path.join(app.getPath('userData'), 'pozycja.json');
 
 function loadAnchor() {
@@ -438,6 +440,18 @@ ipcMain.on('open-session', (_e, id) => {
   const url = sessionLink(id);
   if (url) openLink(url);
   else if (!openOpenCode(id)) return;
+  tracker.dismiss(id);
+  refresh();
+});
+ipcMain.handle('recents', async () => {
+  const found = await recents.read({ withChats: settings.all().chats });
+  const now = new Map(view.items.map((i) => [i.id, i]));
+  return { ...found, sessions: found.sessions.map((s) => ({ ...s, state: now.get(s.id)?.state ?? null, reason: now.get(s.id)?.reason ?? null })) };
+});
+ipcMain.on('open-recent', (_e, kind, id) => {
+  const url = recentLink(kind, id);
+  if (!url) return;
+  openLink(url);
   tracker.dismiss(id);
   refresh();
 });

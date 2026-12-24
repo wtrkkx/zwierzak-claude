@@ -6,7 +6,7 @@ let state;
 function showSettings(next) {
   settings = next;
   for (const key of ['who', 'model', 'target', 'look']) $(key).value = settings[key];
-  for (const key of ['peek', 'dances', 'splat', 'opencode', 'motion', 'autoUpdate']) $(key).checked = settings[key];
+  for (const key of ['chats', 'peek', 'dances', 'splat', 'opencode', 'motion', 'autoUpdate']) $(key).checked = settings[key];
   for (const key of ['dances', 'splat']) $(key).disabled = !settings.motion;
   $('model-row').hidden = $('account-row').hidden = settings.who !== 'pet';
   $('target-row').hidden = settings.who !== 'app';
@@ -42,7 +42,7 @@ async function showAccount() {
 }
 
 for (const key of ['who', 'model', 'target', 'look', 'voice', 'device']) $(key).onchange = (e) => api.set(key, e.target.value);
-for (const key of ['peek', 'dances', 'splat', 'opencode', 'motion', 'autoUpdate']) $(key).onchange = (e) => api.set(key, e.target.checked);
+for (const key of ['chats', 'peek', 'dances', 'splat', 'opencode', 'motion', 'autoUpdate']) $(key).onchange = (e) => api.set(key, e.target.checked);
 $('power').onclick = () => api.power(!state.on);
 $('autostart').onchange = (e) => api.autostart(e.target.checked);
 $('screen').onchange = (e) => api.moveTo(e.target.value);

@@ -51,7 +51,7 @@ $('gear').onclick = () => {
 // Sesje i checklisty
 let sessions = [];
 let opened = null;
-// Nic, 'write' albo 'list'. Nad małym menu otwiera się tylko to, co ktoś wybrał.
+// Nic, 'write', 'list' albo 'recents'. Nad małym menu otwiera się tylko to, co ktoś wybrał.
 let view = null;
 const important = () => sessions.filter((s) => s.state === 'waiting' || s.state === 'done');
 function show(next) {
@@ -62,12 +62,9 @@ function render() {
   const { dataset } = document.body;
   const full = dataset.mode === 'full';
   dataset.view = view ?? '';
-  for (const id of ['write', 'list']) $(id).setAttribute('aria-pressed', String(view === id));
-  const folded = !view && !settings.peek;
-  document.body.toggleAttribute('data-folded', folded);
-  $('fold').title = view ? 'Zwiń' : folded ? 'Pokazuj powiadomienia' : 'Ukryj powiadomienia';
-  $('fold').setAttribute('aria-label', $('fold').title);
+  for (const id of ['write', 'list', 'recents']) $(id).setAttribute('aria-pressed', String(view === id));
   renderSessions();
+  $('recent').hidden = !full || view !== 'recents';
   document.body.toggleAttribute('data-wide', !full || Boolean(view) || $('sessions').childElementCount > 0);
   report();
 }
@@ -108,7 +105,7 @@ function iconButton(label, d, onclick) {
 }
 function renderSessions() {
   const full = document.body.dataset.mode === 'full' && view === 'list';
-  const quiet = document.body.dataset.mode === 'full' && (view === 'write' || !settings.peek);
+  const quiet = document.body.dataset.mode === 'full' && (view === 'write' || view === 'recents' || !settings.peek);
   const shown = full ? sessions : quiet ? [] : important();
   const current = opened === null ? shown.find((s) => s.steps?.length)?.id : opened;
   const scroll = document.querySelector('.steps ol')?.scrollTop ?? 0;
@@ -157,9 +154,45 @@ $('write').onclick = () => {
   if (view) $('text').focus();
 };
 $('list').onclick = () => show(view === 'list' ? null : 'list');
-$('fold').onclick = () => {
-  if (view) show(null);
-  else api.set('peek', !settings.peek);
+
+// Ostatnie sesje z aplikacji Claude. Czyta je tylko wtedy, gdy ta lista jest otwarta.
+const KINDS = { code: 'Code', chat: 'Czat' };
+const RECENT_MS = 3000;
+let lastRecent = '';
+function ago(at, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) return 'teraz';
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} godz.`;
+  const days = Math.floor(minutes / 1440);
+  return days === 1 ? '1 dzień' : days < 30 ? `${days} dni` : new Date(at).toLocaleDateString('pl', { day: 'numeric', month: 'short' });
+}
+function recentRow(item) {
+  const row = el('div', `row ${item.state ?? ''}`);
+  const name = el('button', 'name');
+  name.title = item.title;
+  const meta = item.kind === 'project' ? ago(item.at) : `${KINDS[item.kind]}, ${item.state ? stateText(item).toLowerCase() : ago(item.at)}`;
+  name.append(el('span', 'title', item.title), el('span', 'state', meta));
+  name.onclick = () => { api.openRecent(item.kind, item.id); show(null); };
+  row.append(name);
+  return row;
+}
+async function loadRecents() {
+  if (view !== 'recents' || document.body.dataset.mode !== 'full') return;
+  const { sessions: found, projects } = await api.recents();
+  const rows = found.length ? found.map(recentRow) : [el('p', 'none', 'Nie widzę sesji aplikacji Claude')];
+  if (projects.length) rows.push(el('h2', '', 'Projekty'), ...projects.map(recentRow));
+  const next = rows.map((r) => r.outerHTML).join('');
+  if (next === lastRecent) return;
+  lastRecent = next;
+  $('recent').replaceChildren(...rows);
+  report();
+}
+setInterval(loadRecents, RECENT_MS);
+$('recents').onclick = async () => {
+  if (view === 'recents') { show(null); return; }
+  show('recents');
+  await loadRecents();
 };
 
 // Szyba nie znika, dopóki ktoś z niej korzysta.

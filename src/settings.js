@@ -13,6 +13,7 @@ const RULES = {
   device: ['', text],
   look: ['auto', oneOf('auto', 'claude', 'opencode')],
   opencode: [true, flag],
+  chats: [true, flag],
   peek: [true, flag],
   dances: [true, flag],
   splat: [true, flag],

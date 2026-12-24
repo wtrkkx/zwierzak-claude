@@ -10,6 +10,7 @@
 <body data-mode="hidden">
 <main id="pane">
   <section id="sessions" aria-label="Sesje"></section>
+  <section id="recent" aria-label="Ostatnie sesje" hidden></section>
   <section id="talk" class="write-only" aria-label="Rozmowa" hidden>
     <p id="asked"></p>
     <p id="answer" aria-live="polite"></p>
@@ -60,7 +61,7 @@
     <button id="update" class="icon" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
     </button>
-    <button id="fold" class="icon" title="Zwiń" aria-label="Zwiń">
+    <button id="recents" class="icon" title="Ostatnie sesje" aria-label="Ostatnie sesje" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
   </nav>

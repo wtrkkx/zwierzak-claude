@@ -12,8 +12,9 @@ To nieoficjalny program fanowski, niezwiązany z firmami Anthropic i Anomaly ani
 
 ## Co potrafi
 
-- Po najechaniu pokazuje małe menu: napisz, mów, checklista, zwiń
+- Po najechaniu pokazuje małe menu: napisz, mów, checklista, ostatnie sesje
 - Gdy pracuje OpenCode (od wersji 2), zamienia się w drugiego zwierzaka z logo OpenCode
+- Strzałka pokazuje 5 ostatnich sesji i czatów z aplikacji Claude oraz projekty, a kliknięcie je otwiera. Nazwy czyta z plików aplikacji na tym komputerze i nigdzie ich nie wysyła (czaty i projekty można wyłączyć w ustawieniach)
 - Daje znać, gdy sesja czeka na zgodę albo skończyła
 - Rozpoznaje mowę na komputerze, bez wysyłania nagrań (Whisper, pobiera się osobno, ok. 550 MB)
 - Sam się aktualizuje, gdy nikt nie używa komputera (można to wyłączyć w ustawieniach)

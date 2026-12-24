@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('zwierzak', {
   pin: send('pin'),
   voice: send('voice'),
   openSession: (id) => ipcRenderer.send('open-session', String(id)),
+  recents: () => ipcRenderer.invoke('recents'),
+  openRecent: (kind, id) => ipcRenderer.send('open-recent', String(kind), String(id)),
   dismiss: (id) => ipcRenderer.send('dismiss', String(id)),
   ask: (target, text, images) => ipcRenderer.invoke('ask', String(target), String(text), images),
   settings: () => ipcRenderer.invoke('settings'),
