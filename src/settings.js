@@ -8,9 +8,11 @@ const text = (v) => typeof v === 'string' && v.length < 300;
 const RULES = {
   who: ['pet', oneOf('pet', 'app')],
   model: ['sonnet', oneOf(...Object.keys(MODELS))],
-  target: ['chat', oneOf('chat', 'code')],
+  target: ['chat', oneOf('chat', 'code', 'opencode')],
   voice: ['', text],
   device: ['', text],
+  look: ['auto', oneOf('auto', 'claude', 'opencode')],
+  opencode: [true, flag],
   peek: [true, flag],
   dances: [true, flag],
   splat: [true, flag],

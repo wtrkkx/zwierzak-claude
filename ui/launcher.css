@@ -15,7 +15,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 16px; scrollbar
 #portrait { flex: none; width: 126px; height: 98px; }
 #portrait svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; }
 #portrait .clay { transition: fill .18s var(--ease); }
-body[data-off] #portrait .clay { fill: #6b6b70; }
+body[data-off] #portrait .body.clay { fill: #6b6b70; }
 h1 { font-size: 20px; line-height: 28px; font-weight: 500; }
 .main-button { height: 36px; margin-top: 12px; padding: 0 16px; border-radius: 12px; background: var(--raised); transition: background-color .15s var(--ease), transform .15s var(--ease); }
 .main-button:hover { background: rgb(237 237 237 / .16); }

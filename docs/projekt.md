@@ -83,3 +83,10 @@ w aplikacji. Bez głosu i bez autostartu.
 - Okno instalatora ma układ z instalatora VoltPatcha: obraz jest paskiem postępu, a linia dzieli szare „przed” od kolorowego „po”.
   Scenę rysuje `budowa/instalator/scena.js` (dwa małe PNG), a zwierzaka i ruch `Okno.cs`. Podgląd ekranów: `instalator.ps1 -Podglad folder`.
 - Folder instalacji można zmienić tylko przy pierwszej instalacji. Zawsze powstaje w nim podfolder `Zwierzak Claude`.
+- OpenCode (od wersji 2): `src/opencode.js` czyta `~/.local/state/opencode/service*.json`, czyli adres i hasło lokalnej usługi, tak jak jej własne
+  okna. Hasło zostaje w pamięci i trafia tylko na adres tego komputera. Co 1,2 s pyta o sesje, zgody i pytania; praca pomocnika
+  liczy się do głównej sesji. Wersja 1 nie ma takiej usługi, więc jej sesji nie widać.
+- Klik otwiera `opencode://session?id=`, a bez aplikacji OpenCode terminal z `opencode --session`. Pisanie z aplikacją otwiera szkic, a bez
+  niej od razu zaczyna sesję w ostatnio używanym folderze.
+- Wygląd wybiera `src/look.js`: czekanie, potem praca, potem gotowe. Oba rysunki są w `ui/mascot.js` i mają te same klasy. Drugi to znak
+  OpenCode w oryginalnych proporcjach (`packages/identity/mark.svg`) z rękami, nogami i oczami. Nie wolno sugerować, że to produkt Anomaly.

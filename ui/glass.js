@@ -71,6 +71,7 @@ function render() {
   document.body.toggleAttribute('data-wide', !full || Boolean(view) || $('sessions').childElementCount > 0);
   report();
 }
+const appName = ({ app }) => (app === 'opencode' ? 'OpenCode' : 'Claude');
 function stateText({ state, reason }) {
   if (state === 'working') return 'Pracuje';
   if (state === 'done') return 'Gotowe';
@@ -116,7 +117,7 @@ function renderSessions() {
     const row = el('div', 'row');
     const name = el('button', 'name');
     const expanded = full && s.id === current;
-    name.append(el('span', 'title', s.title), el('span', 'state', stateText(s)));
+    name.append(el('span', 'title', s.title), el('span', 'state', s.app === 'opencode' ? `${stateText(s)}, OpenCode` : stateText(s)));
     if (full) name.setAttribute('aria-expanded', String(expanded));
     name.onclick = () => {
       if (!full) { api.openSession(s.id); return; }
@@ -125,7 +126,7 @@ function renderSessions() {
     };
     row.append(name);
     if (s.state === 'done') row.append(iconButton('Ukryj', ICONS.hide, () => api.dismiss(s.id)));
-    row.append(iconButton('Otwórz w Claude', ICONS.open, () => api.openSession(s.id)));
+    row.append(iconButton(`Otwórz w ${appName(s)}`, ICONS.open, () => api.openSession(s.id)));
     box.append(row);
     if (expanded) box.append(steps(s.steps ?? []));
     return box;
@@ -183,7 +184,7 @@ function report() {
 new ResizeObserver(report).observe($('pane'));
 
 // Rozmowa
-const NOTES = { empty: 'Najpierw coś napisz', long: 'Za długie, skróć tekst', one: 'Czat: jedno zdjęcie', copied: 'Zdjęcie wklej: Ctrl+V' };
+const NOTES = { empty: 'Najpierw coś napisz', long: 'Za długie, skróć tekst', one: 'Tylko jedno zdjęcie', photo: 'Zdjęcia tylko w aplikacji', offline: 'OpenCode nie działa', folder: 'Otwórz folder w OpenCode', copied: 'Zdjęcie wklej: Ctrl+V' };
 const ERRORS = {
   login: 'Zwierzak nie jest jeszcze zalogowany do Claude. Zaloguj się raz w przeglądarce i zapytaj ponownie',
   missing: 'Nie widzę programu Claude Code na tym komputerze. Otwórz aplikację Claude i spróbuj ponownie',

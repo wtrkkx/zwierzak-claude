@@ -14,9 +14,25 @@ api.onView((next) => {
   const finished = next.mood === 'done' && view.mood !== 'done';
   view = next;
   document.body.dataset.mood = view.mood;
+  change(view.look);
   renderFace();
   if (finished && next.dances) dance();
 });
+
+// Zwierzak przysiada, a z przysiadu wstaje już ten drugi.
+let changing = false;
+function change(look) {
+  if (!look || changing || look === document.body.dataset.look) return;
+  if (calm.matches) { wear(look); return; }
+  changing = true;
+  const down = [{ transform: 'none' }, { transform: 'translateY(38px) scale(1.25, .1)' }];
+  const old = $('pet').firstElementChild;
+  old.animate(down, { duration: 160, easing: 'ease-in', fill: 'forwards' }).finished.then(() => {
+    changing = false;
+    wear(view.look);
+    squash([down[1], { transform: 'translateY(-8px) scale(.92, 1.1)', offset: 0.6 }, { transform: 'none' }], 320);
+  });
+}
 
 const FACES = { hit: 'ouch', dizzy: 'dizzy', love: 'happy', held: 'wide', land: 'open' };
 const VOICE_FACES = { listening: 'wide', thinking: 'open', writing: 'open', speaking: 'happy' };
@@ -162,7 +178,6 @@ function dance(name) {
   const names = Object.keys(dances.DANCES);
   const pick = dances.DANCES[name] ? name : names[Math.floor(Math.random() * names.length)];
   if (calm.matches || react.current(performance.now()) || pressed) return;
-  const svg = $('pet').firstElementChild;
   const start = performance.now();
   react.dance(start, dances.danceMs(pick));
   renderFace();
@@ -171,14 +186,14 @@ function dance(name) {
     const f = react.current(now) === 'dance' ? dances.danceAt(pick, now - start) : null;
     if (!f) {
       clearInterval(danceTimer);
-      svg.style.transform = '';
+      $('pet').firstElementChild.style.transform = '';
       delete document.body.dataset.arms;
       showLook();
       awakeUntil = now + 2000;
       renderFace();
       return;
     }
-    svg.style.transform = `translate(${f.x * 7}px, ${f.y * 7}px) rotate(${f.tilt}deg)`;
+    $('pet').firstElementChild.style.transform = `translate(${f.x * 7}px, ${f.y * 7}px) rotate(${f.tilt}deg)`;
     document.body.dataset.arms = f.arms;
     document.body.dataset.face = f.look || f.arms === 'down' ? 'open' : 'happy';
     document.body.style.setProperty('--look-x', f.look);

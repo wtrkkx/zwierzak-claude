@@ -23,6 +23,8 @@
     <h2 id="h-pet">Zwierzak</h2>
     <label>Włączaj razem z Windows <input type="checkbox" id="autostart"></label>
     <label>Ekran <pick-list id="screen"></pick-list></label>
+    <label>Wygląd <pick-list id="look"><option value="auto">Sam się zmienia</option><option value="claude">Claude</option><option value="opencode">OpenCode</option></pick-list></label>
+    <label>Pokazuj sesje OpenCode <input type="checkbox" id="opencode"></label>
     <label>Pokaż skrót, gdy sesja czeka lub skończy <input type="checkbox" id="peek"></label>
     <label>Tańcz po skończonej pracy <input type="checkbox" id="dances"></label>
     <label>Rozpadaj się po mocnym rzucie <input type="checkbox" id="splat"></label>
@@ -31,9 +33,9 @@
 
   <section aria-labelledby="h-talk">
     <h2 id="h-talk">Rozmowa</h2>
-    <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja Claude</option></pick-list></label>
+    <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja</option></pick-list></label>
     <label id="model-row">Model <pick-list id="model"></pick-list></label>
-    <label id="target-row">Otwieraj w <pick-list id="target"><option value="chat">Czat</option><option value="code">Code</option></pick-list></label>
+    <label id="target-row">Otwieraj w <pick-list id="target"><option value="chat">Czat</option><option value="code">Code</option><option value="opencode">OpenCode</option></pick-list></label>
     <label>Czyta na głos <pick-list id="voice"></pick-list></label>
     <label>Mikrofon <pick-list id="device"></pick-list></label>
     <div id="account-row" class="line"><span id="account">Sprawdzam konto Claude</span><button id="login" class="text-button" hidden>Zaloguj się</button></div>

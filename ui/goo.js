@@ -1,11 +1,15 @@
-// Pomarańczowa maź: rozbryzg na krawędzi, który zbiera się w mały punkt.
+// Maź w kolorze zwierzaka: rozbryzg na krawędzi, który zbiera się w mały punkt.
 (function (root) {
   const SPLAT_MS = 850;
   const MERGE_MS = 550;
   const CELL = 5;
   const NORMAL = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
   // Kolory w kolejności bajtów ABGR, tak jak czyta je Uint32Array.
-  const COLOR = { edge: 0xff223f8f, main: 0xff5777d9, light: 0xff7b99f0, shine: 0xffc7d9ff };
+  const COLORS = {
+    claude: { edge: 0xff223f8f, main: 0xff5777d9, light: 0xff7b99f0, shine: 0xffc7d9ff },
+    opencode: { edge: 0xff101013, main: 0xffeeebeb, light: 0xffffffff, shine: 0xff58585a },
+  };
+  const TRAIL = { claude: ['#e58a68', '#b9573a'], opencode: ['#ffffff', '#5a5858'] };
 
   const lerp = (a, b, p) => a + (b - a) * p;
   const out = (p) => 1 - (1 - p) ** 3;
@@ -41,7 +45,8 @@
   }
 
   // Liczy tylko prostokąt wokół mazi, więc koszt nie zależy od wielkości ekranu.
-  function draw(ctx, blobs) {
+  function draw(ctx, blobs, look = 'claude') {
+    const COLOR = COLORS[look] ?? COLORS.claude;
     const b = blobs.map((o) => ({ x: o.x / CELL, y: o.y / CELL, r: o.r / CELL }));
     const x0 = Math.max(0, Math.floor(Math.min(...b.map((o) => o.x - o.r * 2)) - 2));
     const y0 = Math.max(0, Math.floor(Math.min(...b.map((o) => o.y - o.r * 2)) - 2));
@@ -66,7 +71,7 @@
     ctx.putImageData(image, x0, y0);
   }
 
-  const api = { SPLAT_MS, MERGE_MS, CELL, createGoo, blobsAt, draw };
+  const api = { SPLAT_MS, MERGE_MS, CELL, TRAIL, createGoo, blobsAt, draw };
   if (typeof module === 'object') module.exports = api;
   else root.goo = api;
 })(this);

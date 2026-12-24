@@ -11,7 +11,7 @@ const raw = (o = {}) => ({ pid: 1, hostSessionId: ID, name: 'Strona', status: 'b
 const s = (id, state, title = id) => ({ id, state, title });
 
 test('parseSession rozpoznaje stany', () => {
-  assert.deepEqual(parseSession(raw()), { id: ID, pid: 1, title: 'Strona', state: 'working', reason: null, used: false, sessionId: null });
+  assert.deepEqual(parseSession(raw()), { id: ID, app: 'claude', pid: 1, title: 'Strona', state: 'working', reason: null, used: false, sessionId: null });
   assert.equal(parseSession(raw({ status: 'idle' })).state, 'idle');
   assert.equal(parseSession(raw({ status: 'cos-nowego' })).state, 'idle');
   const w = parseSession(raw({ status: 'waiting', waitingFor: 'permission prompt' }));

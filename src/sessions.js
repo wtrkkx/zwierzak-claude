@@ -13,6 +13,7 @@ function parseSession(raw) {
   const title = typeof raw.name === 'string' ? raw.name.trim() : '';
   return {
     id: raw.hostSessionId,
+    app: 'claude',
     pid: raw.pid,
     title: title || 'Nowa sesja',
     state: Object.hasOwn(STATES, raw.status) ? STATES[raw.status] : 'idle',
@@ -70,14 +71,14 @@ function createTracker() {
     for (const id of doneAt.keys()) if (!current.has(id)) doneAt.delete(id);
 
     const items = [];
-    for (const { id, title, state, reason } of sessions) {
+    for (const { id, title, state, reason, app = 'claude' } of sessions) {
       const before = previous.get(id);
       if (state !== 'idle') doneAt.delete(id);
       else if (before && before !== 'idle') doneAt.set(id, now);
       if (now - doneAt.get(id) >= DONE_TTL_MS) doneAt.delete(id);
 
       const shown = state === 'idle' && doneAt.has(id) ? 'done' : state;
-      if (shown !== 'idle') items.push({ id, title, state: shown, reason: reason ?? null });
+      if (shown !== 'idle') items.push({ id, app, title, state: shown, reason: reason ?? null });
     }
     previous = current;
     items.sort((a, b) => PRIORITY[a.state] - PRIORITY[b.state]);
@@ -87,4 +88,4 @@ function createTracker() {
   return { update, dismiss: (id) => doneAt.delete(id) };
 }
 
-module.exports = { parseSession, sessionLink, createReader, createTracker, DONE_TTL_MS };
+module.exports = { isProcessAlive, parseSession, sessionLink, createReader, createTracker, DONE_TTL_MS };

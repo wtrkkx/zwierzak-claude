@@ -12,14 +12,19 @@ const { askLink } = require('./src/ask');
 const { MODELS, cleanEnv, findClaude, createChat } = require('./src/claude');
 const { transcribe, speechState } = require('./src/speech');
 const { cleanImages, saveImages } = require('./src/images');
+const { serviceDir, openCodeLink, createOpenCode } = require('./src/opencode');
+const { chooseLook, moodFor } = require('./src/look');
 const { createSettings } = require('./src/settings');
 const { checkUpdate, downloadUpdate } = require('./src/update');
 
 const NEW_SESSION = 'claude://code/new';
+const NEW_OPENCODE = 'opencode://new-session';
 const CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const SESSIONS_DIR = process.env.ZWIERZAK_SESSIONS_DIR || path.join(CONFIG_DIR, 'sessions');
 const PROJECTS_DIR = process.env.ZWIERZAK_PROJECTS_DIR || path.join(CONFIG_DIR, 'projects');
+const OPENCODE_DIR = process.env.ZWIERZAK_OPENCODE_DIR || serviceDir(process.env, os.homedir());
 const POLL_MS = 700;
+const OPENCODE_MS = 1200;
 const TICK_MS = 80;
 const KEEP_MS = 1000;
 const PEEK_MS = 12000;
@@ -55,10 +60,12 @@ let peekUntil = 0;
 let doneIds = new Set();
 let view = { mood: 'sleep', items: [] };
 let live = [];
+let look = 'claude';
 let chat;
 // faza: idle, checking, latest, ready, working, failed
 let update = { phase: 'idle', found: null };
 const read = createReader(SESSIONS_DIR);
+const openCode = createOpenCode({ dir: OPENCODE_DIR, fetch: (...args) => fetch(...args) });
 const tracker = createTracker();
 const checklists = createChecklists(PROJECTS_DIR);
 const panel = createPanel();
@@ -103,8 +110,13 @@ function hideGlass() {
 
 function refresh(force = false) {
   if (!win || win.isDestroyed()) return;
-  live = read();
+  live = [...read(), ...(settings.all().opencode ? openCode.read() : [])];
   view = tracker.update(live, Date.now());
+  const before = look;
+  look = chooseLook(settings.all().look, view.items, look);
+  view.look = look;
+  view.mood = moodFor(settings.all().look, view, look);
+  if (look !== before) tell('state', state());
   const done = view.items.filter((i) => i.state === 'done').map((i) => i.id);
   if (done.some((id) => !doneIds.has(id))) peekUntil = Date.now() + PEEK_MS;
   doneIds = new Set(done);
@@ -114,12 +126,34 @@ function refresh(force = false) {
   sendSessions();
 }
 
+// Pyta dopiero po poprzedniej odpowiedzi, więc wolna usługa nie zbiera zapytań w kolejce.
+async function watchOpenCode() {
+  if (settings.all().opencode) await openCode.poll();
+  else openCode.clear();
+  refresh();
+  setTimeout(watchOpenCode, OPENCODE_MS);
+}
+const hasOpenCodeApp = () => Boolean(app.getApplicationNameForProtocol('opencode://'));
+
+// Bez aplikacji OpenCode sesja otwiera się w terminalu. Do polecenia trafia tylko sprawdzony identyfikator.
+function openOpenCode(id) {
+  const url = openCodeLink(id);
+  if (!url) return false;
+  if (hasOpenCodeApp()) openLink(url);
+  else {
+    const cwd = live.find((s) => s.id === id)?.directory;
+    const child = spawn('cmd.exe', ['/d', '/s', '/c', `"start "OpenCode" cmd.exe /d /k opencode --session ${id}"`], { cwd: cwd && fs.existsSync(cwd) ? cwd : os.homedir(), windowsVerbatimArguments: true, windowsHide: true });
+    child.on('error', (e) => console.error('Nie otwarto OpenCode:', e.message));
+  }
+  return true;
+}
+
 async function sendSessions() {
   if (mode === 'hidden') return;
   const active = new Set(view.items.map((i) => i.id));
-  const all = [...view.items, ...live.filter((s) => s.used && !active.has(s.id)).map((s) => ({ id: s.id, title: s.title, state: 'idle', reason: null }))];
+  const all = [...view.items, ...live.filter((s) => s.used && !active.has(s.id)).map((s) => ({ id: s.id, app: s.app, title: s.title, state: 'idle', reason: null }))];
   const transcript = new Map(live.map((s) => [s.id, s.sessionId]));
-  const list = await Promise.all(all.map(async (s) => ({ ...s, steps: await checklists.read(transcript.get(s.id)) })));
+  const list = await Promise.all(all.map(async (s) => ({ ...s, steps: s.app === 'opencode' ? await openCode.steps(s.id) : await checklists.read(transcript.get(s.id)) })));
   const key = JSON.stringify(list);
   if (key === lastSessions || glass.isDestroyed()) return;
   lastSessions = key;
@@ -191,6 +225,7 @@ function state() {
   let n = 1;
   return {
     on,
+    look,
     canAutostart: app.isPackaged,
     autostart: app.isPackaged && app.getLoginItemSettings(AUTOSTART).executableWillLaunchAtLogin,
     screens: all.map((d) => ({ id: String(d.id), name: d.id === main ? 'Główny' : all.length === 2 ? 'Drugi' : `Ekran ${(n += 1)}` })),
@@ -319,7 +354,7 @@ async function perform(kind, v, home) {
   stage.showInactive();
   const started = fromStage('stage-started', 1000);
   const done = fromStage('stage-done', STAGE_LIMIT_MS);
-  stage.webContents.send('play', { kind, v, from: local(clampAnchor(anchor, area)), home: local(goal), width: area.width, height: area.height });
+  stage.webContents.send('play', { look, kind, v, from: local(clampAnchor(anchor, area)), home: local(goal), width: area.width, height: area.height });
   await started;
   win.setOpacity(0);
   const at = await done;
@@ -377,8 +412,8 @@ ipcMain.on('drag-end', stopDrag);
 ipcMain.on('dismiss', (_e, id) => { tracker.dismiss(id); refresh(); });
 ipcMain.on('open-session', (_e, id) => {
   const url = sessionLink(id);
-  if (!url) return;
-  openLink(url);
+  if (url) openLink(url);
+  else if (!openOpenCode(id)) return;
   tracker.dismiss(id);
   refresh();
 });
@@ -426,7 +461,11 @@ ipcMain.handle('ask', (_e, target, text, raw) => {
   const toChat = target !== 'code';
   if (toChat && images.length > 1) return 'one';
   const files = images.length ? saveImages(path.join(app.getPath('userData'), 'zdjecia'), images) : [];
-  const { url, error } = askLink(target, text, files);
+  if (target === 'opencode' && !hasOpenCodeApp()) {
+    if (images.length) return 'photo';
+    return String(text).trim() ? openCode.start(String(text).trim().toWellFormed()) : 'empty';
+  }
+  const { url, error } = askLink(target, text, files, openCode.directory());
   if (!url) return error;
   if (toChat && images.length) clipboard.writeImage(nativeImage.createFromBuffer(images[0]));
   openLink(url);
@@ -441,6 +480,7 @@ ipcMain.on('menu', () => {
   Menu.buildFromTemplate([
     { label: 'Napisz do Claude', click: write },
     { label: 'Nowa sesja Code', click: () => openLink(NEW_SESSION) },
+    ...(hasOpenCodeApp() ? [{ label: 'Nowa sesja OpenCode', click: () => openLink(NEW_OPENCODE) }] : []),
     { label: 'Zatańcz', click: () => win.webContents.send('dance') },
     { type: 'separator' },
     { label: 'Ustawienia', click: openLauncher },
@@ -510,6 +550,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!process.argv.includes(QUIET)) openLauncher();
 
     setInterval(() => refresh(), POLL_MS);
+    watchOpenCode();
     setInterval(tick, TICK_MS);
     setInterval(keepOnTop, KEEP_MS);
     setTimeout(lookForUpdate, 15000);

@@ -21,12 +21,13 @@
   </section>
   <form id="ask" class="write-only">
     <div id="shots" aria-label="Dodane zdjęcia"></div>
-    <textarea id="text" rows="2" placeholder="Napisz lub powiedz" aria-label="Wiadomość do Claude"></textarea>
+    <textarea id="text" rows="2" placeholder="Napisz lub powiedz" aria-label="Wiadomość"></textarea>
     <div class="tools">
       <pick-list id="model" aria-label="Model"></pick-list>
       <pick-list id="target" aria-label="Gdzie otworzyć">
         <option value="chat">Czat</option>
         <option value="code">Code</option>
+        <option value="opencode">OpenCode</option>
       </pick-list>
       <span id="note" role="status"></span>
       <button type="button" id="photo" class="icon" title="Dodaj zdjęcie" aria-label="Dodaj zdjęcie">
@@ -42,7 +43,7 @@
     </div>
   </form>
   <section id="settings" class="write-only" aria-label="Ustawienia" hidden>
-    <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja Claude</option></pick-list></label>
+    <label>Odpowiada <pick-list id="who"><option value="pet">Zwierzak</option><option value="app">Aplikacja</option></pick-list></label>
     <label>Czyta na głos <pick-list id="voice"></pick-list></label>
     <label>Mikrofon <pick-list id="device"></pick-list></label>
   </section>

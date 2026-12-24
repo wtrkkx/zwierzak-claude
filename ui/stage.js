@@ -65,7 +65,7 @@ async function splash(contact) {
   const shape = goo.createGoo(contact);
   await animate((t) => {
     ctx.clearRect(0, 0, fx.width, fx.height);
-    goo.draw(ctx, goo.blobsAt(shape, t));
+    goo.draw(ctx, goo.blobsAt(shape, t), document.body.dataset.look);
     return t < goo.SPLAT_MS + goo.MERGE_MS;
   });
 }
@@ -76,7 +76,7 @@ function drawTrail(trail, now) {
   while (trail.length && now - trail[0].t > TRAIL_MS) trail.shift();
   for (const d of trail) {
     ctx.globalAlpha = 1 - (now - d.t) / TRAIL_MS;
-    ctx.fillStyle = d.dark ? '#b9573a' : '#e58a68';
+    ctx.fillStyle = goo.TRAIL[document.body.dataset.look][Number(d.dark)];
     ctx.fillRect(d.x, d.y, d.size, d.size);
   }
   ctx.globalAlpha = 1;
@@ -125,7 +125,7 @@ async function crawl(contact, foot, area) {
   });
 }
 
-api.onPlay(async ({ kind, v, from, home, width, height }) => {
+api.onPlay(async ({ look, kind, v, from, home, width, height }) => {
   const area = { x: 0, y: 0, width, height };
   fx.width = Math.ceil(width / goo.CELL);
   fx.height = Math.ceil(height / goo.CELL);
@@ -133,6 +133,7 @@ api.onPlay(async ({ kind, v, from, home, width, height }) => {
   fx.style.height = `${fx.height * goo.CELL}px`;
   document.body.classList.remove('crab');
   document.body.dataset.face = 'wide';
+  wear(look);
   put({ x: 0, y: 0 }, from);
   actor.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => api.stageStarted()));
